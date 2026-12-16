@@ -1,0 +1,11 @@
+[
+  {
+    "id": "potato",
+    "name": "Kartoffel",
+    "daysToGrow": 4,
+    "seedPrice": 10,
+    "sellPrice": 28,
+    "reputationOnSale": 1,
+    "note": "Alibi-afgrøde: kedelig, ærlig og god for omdømmet."
+  }
+]

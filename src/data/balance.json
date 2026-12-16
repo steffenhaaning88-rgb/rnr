@@ -1,0 +1,13 @@
+{
+  "startGold": 60,
+  "startReputation": 20,
+  "plotCount": 6,
+  "suspicion": {
+    "thresholds": [25, 50, 75, 100],
+    "dailyDecayBase": 1,
+    "dailyDecayPerReputation": 0.04,
+    "nightSmokeChance": 0.25,
+    "nightSmokeAmount": 4,
+    "unwateredPlotAmount": 0.5
+  }
+}

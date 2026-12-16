@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { phaseAt } from '../src/sim/clock';
+import { Game, newGame } from '../src/sim/game';
+
+describe('ur og faser', () => {
+  it('har de rigtige faser', () => {
+    expect(phaseAt(6 * 60)).toBe('day');
+    expect(phaseAt(18 * 60)).toBe('dusk');
+    expect(phaseAt(20 * 60)).toBe('night');
+    expect(phaseAt(3 * 60)).toBe('night');
+  });
+
+  it('starter en ny dag kl. 06:00', () => {
+    const g = new Game(newGame());
+    g.advanceToNextMorning();
+    expect(g.state.clock).toEqual({ day: 2, minute: 360 });
+  });
+
+  it('udsender fase-skift i rækkefølge', () => {
+    const g = new Game(newGame());
+    const phases: string[] = [];
+    g.events.on('phase', (e) => phases.push(e.phase));
+    g.advanceToNextMorning();
+    expect(phases).toEqual(['dusk', 'night', 'day']);
+  });
+});
+
+describe('afgrøder', () => {
+  it('vokser kun når de er vandet, og kan høstes og sælges', () => {
+    const g = new Game(newGame());
+    expect(g.plant(0, 'potato')).toBeNull();
+    for (let d = 0; d < 4; d++) {
+      expect(g.isRipe(0)).toBe(false);
+      g.water(0);
+      g.advanceToNextMorning();
+    }
+    expect(g.isRipe(0)).toBe(true);
+    expect(g.harvest(0)).toBeNull();
+    const gold = g.state.gold;
+    g.advance(60);
+    expect(g.sell('potato')).toBeNull();
+    expect(g.state.gold).toBeGreaterThan(gold);
+  });
+
+  it('kan ikke plante om natten', () => {
+    const g = new Game(newGame());
+    g.advance(15 * 60); // kl. 21
+    expect(g.plant(0, 'potato')).not.toBeNull();
+  });
+});
+
+describe('mistanke', () => {
+  it('husker altid en årsag', () => {
+    const g = new Game(newGame());
+    g.addSuspicion(10, 'Test');
+    expect(g.state.suspicion.history.at(-1)).toMatchObject({ amount: 10, reason: 'Test' });
+  });
+
+  it('udløser hver tærskel én gang på vej op', () => {
+    const g = new Game(newGame());
+    const crossed: number[] = [];
+    g.events.on('threshold', (e) => crossed.push(e.threshold));
+    g.addSuspicion(30, 'a');
+    g.addSuspicion(1, 'b');
+    g.addSuspicion(30, 'c');
+    expect(crossed).toEqual([25, 50]);
+  });
+
+  it('holdes mellem 0 og 100', () => {
+    const g = new Game(newGame());
+    g.addSuspicion(500, 'a');
+    expect(g.state.suspicion.value).toBe(100);
+    g.addSuspicion(-500, 'b');
+    expect(g.state.suspicion.value).toBe(0);
+  });
+});
+
+describe('gem og indlæs', () => {
+  it('fortsætter præcis som det ikke-gemte spil', () => {
+    const a = new Game(newGame(42));
+    for (let i = 0; i < 5; i++) a.advanceToNextMorning();
+    const b = Game.load(a.save());
+    for (let i = 0; i < 20; i++) {
+      a.advanceToNextMorning();
+      b.advanceToNextMorning();
+    }
+    expect(b.state.suspicion.value).toBe(a.state.suspicion.value);
+    expect(b.state.clock).toEqual(a.state.clock);
+  });
+});

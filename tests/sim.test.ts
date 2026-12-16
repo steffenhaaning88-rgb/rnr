@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { phaseAt } from '../src/sim/clock';
-import { Game, newGame } from '../src/sim/game';
+import { Game, GameState, NPCS, newGame } from '../src/sim/game';
 
 describe('ur og faser', () => {
   it('har de rigtige faser', () => {
@@ -86,5 +86,42 @@ describe('gem og indlæs', () => {
     }
     expect(b.state.suspicion.value).toBe(a.state.suspicion.value);
     expect(b.state.clock).toEqual(a.state.clock);
+  });
+});
+
+describe('NPC og søvn', () => {
+  it('giver omdømme én gang pr. dag for en snak', () => {
+    const g = new Game(newGame());
+    const rep = g.state.reputation;
+    g.talk('henrik');
+    g.talk('henrik');
+    expect(g.state.reputation).toBe(rep + 1);
+    g.advanceToNextMorning();
+    g.talk('henrik');
+    expect(g.state.reputation).toBe(rep + 2);
+  });
+
+  it('skifter tone, når mistanken stiger', () => {
+    const g = new Game(newGame());
+    g.talk('henrik');
+    g.addSuspicion(60, 'test');
+    expect(NPCS.henrik.lines.suspicious).toContain(g.talk('henrik').line);
+  });
+
+  it('kan kun sove om aftenen og natten', () => {
+    const g = new Game(newGame());
+    expect(g.sleep()).not.toBeNull();
+    g.advance(13 * 60); // kl. 19
+    expect(g.sleep()).toBeNull();
+    expect(g.state.clock).toEqual({ day: 2, minute: 360 });
+  });
+
+  it('opgraderer et gammelt gemt spil med 6 marker og uden NPCer', () => {
+    const old = newGame() as Partial<GameState> & GameState;
+    old.plots = old.plots.slice(0, 6);
+    delete (old as Partial<GameState>).npcs;
+    const g = Game.load(JSON.stringify(old));
+    expect(g.state.plots.length).toBe(12);
+    expect(g.state.npcs.henrik.talks).toBe(0);
   });
 });

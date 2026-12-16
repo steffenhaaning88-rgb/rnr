@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
-import { FarmDebugScene } from './scenes/FarmDebugScene';
+import { BootScene } from './scenes/BootScene';
+import { SurfaceScene } from './scenes/SurfaceScene';
+import { UIScene } from './scenes/UIScene';
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: 960,
@@ -9,5 +11,8 @@ new Phaser.Game({
   pixelArt: true, // skarpe 32×32-sprites, ingen udtværing
   backgroundColor: '#14110f',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [FarmDebugScene],
+  scene: [BootScene, SurfaceScene, UIScene],
 });
+
+// Til fejlfinding i browserens konsol: rnrGame.scene.getScene('Surface').sim.state
+(window as unknown as { rnrGame: Phaser.Game }).rnrGame = game;

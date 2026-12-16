@@ -1,0 +1,17 @@
+0 grass
+1 flowers
+2 path
+3 soil
+4 tilled
+5 wet
+6 water
+7 tree
+8 roof
+9 roof_town
+10 wall
+11 door
+12 cobble
+13 stall
+14 hatch
+15 fence
+16 well

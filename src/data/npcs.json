@@ -1,0 +1,29 @@
+[
+  {
+    "id": "henrik",
+    "name": "Borgmester Henrik",
+    "reputationPerDailyTalk": 1,
+    "schedule": { "from": 8, "to": 17 },
+    "lines": {
+      "first": [
+        "Ah, den nye på den gamle gård! Velkommen til Solbakke. Vi er et fredeligt sted. Meget fredeligt. Det vil vi gerne blive ved med at være."
+      ],
+      "calm": [
+        "Dejligt vejr til kartofler, ikke? Jeg siger altid: en by er ikke bedre end sine kartofler.",
+        "Høstfesten nærmer sig. Jeg håber, De bidrager med noget. Noget normalt.",
+        "Deres forgænger på gården var en underlig snegl. Gravede altid. Men De er anderledes, kan jeg se.",
+        "Skatten betales på rådhuset. Med et smil, helst."
+      ],
+      "wary": [
+        "Folk snakker om røg fra Deres mark om natten. Det er sikkert bare … kompost?",
+        "Kaptajn Vagn spørger efter Dem. Jeg sagde, De var en hæderlig landmand. Det er De vel?",
+        "En eventyrer forsvandt i sidste uge. Ikke at det har noget med Dem at gøre. Vel?"
+      ],
+      "suspicious": [
+        "Jeg vil være ærlig: Jeg holder øje med Dem.",
+        "Rådet har besluttet at sende en inspektør. Bare en formalitet. Har De noget at skjule? Nej, vel.",
+        "Kartofler. Bare kartofler. Ingen ville da gemme noget under kartofler … vel?"
+      ]
+    }
+  }
+]

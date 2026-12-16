@@ -17,13 +17,20 @@ npm run build    # bygger til dist/
 
 - `src/sim/` – ren spillogik, ingen Phaser. Ur, faser, afgrøder, mistanke, gem/indlæs.
 - `src/data/` – al balancering i JSON (afgrøder, startværdier, mistanke-tal).
-- `src/scenes/` – Phaser-scener, der kun tegner simulationen og sender klik videre.
+- `src/world/` – kortet over gården og torvet (ét tegn pr. felt).
+- `src/scenes/` – Phaser-scener: Boot (indlæsning), Surface (verden) og UI (HUD, dialog).
+- `tools/make_art.py` – genererer den midlertidige 32×32-pixelart i `public/assets/`.
 - `scripts/simulate.ts` – headless simulation til balancering.
 - `tests/` – Vitest-tests af sim-kernen.
 
-## Status: trin 1 (sim-kerne) ✔
+## Styring
 
-Ur med dag/skumring/nat, én afgrøde (kartoffel), mistanke med årsager og tærskler,
-omdømme der dæmper mistanke, gem/indlæs i localStorage, debug-skærm.
+Piletaster/WASD: gå · E/mellemrum: handling · Tab: hvorfor mistanke? · P: pause · 1/2/3: tidshastighed · F9: nyt spil
 
-Næste: trin 2 – overfladen med 32×32-grafik, en spiller der går rundt, og torvet med én NPC.
+## Status
+
+- **Trin 1 ✔** Sim-kerne: ur, faser, kartofler, mistanke med årsager, omdømme, gem/indlæs.
+- **Trin 2 ✔** Overfladen: 32×32-pixelart, gården med 12 marker, sti til torvet, salgsbod,
+  Borgmester Henrik med dagsskema og dialog, der skifter tone med mistanken, seng, nat-mørke.
+
+Næste: trin 3 – underverdenen bag lemmen: grav i grid'et, ét rum, Imp og Myconid med jobkø.

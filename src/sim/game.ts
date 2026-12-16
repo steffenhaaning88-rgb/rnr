@@ -1,4 +1,5 @@
 import cropsData from '../data/crops.json';
+import npcData from '../data/npcs.json';
 import balance from '../data/balance.json';
 import { ClockState, MINUTES_PER_DAY, Phase, phaseAt } from './clock';
 import { Emitter } from './events';
@@ -18,6 +19,22 @@ export const CROPS: Record<string, CropDef> = Object.fromEntries(
   (cropsData as CropDef[]).map((c) => [c.id, c]),
 );
 
+export interface NpcDef {
+  id: string;
+  name: string;
+  reputationPerDailyTalk: number;
+  schedule: { from: number; to: number };
+  lines: { first: string[]; calm: string[]; wary: string[]; suspicious: string[] };
+}
+
+export const NPCS: Record<string, NpcDef> = Object.fromEntries((npcData as NpcDef[]).map((n) => [n.id, n]));
+
+export interface NpcState {
+  friendship: number;
+  lastTalkDay: number;
+  talks: number;
+}
+
 export interface Plot {
   cropId: string | null;
   daysGrown: number;
@@ -34,6 +51,7 @@ export interface GameState {
   suspicion: SuspicionState;
   plots: Plot[];
   inventory: Record<string, number>;
+  npcs: Record<string, NpcState>;
 }
 
 export type GameEvents = {
@@ -55,7 +73,20 @@ export function newGame(seed = 1): GameState {
     suspicion: { value: 0, tier: 0, history: [] },
     plots: Array.from({ length: balance.plotCount }, () => ({ cropId: null, daysGrown: 0, watered: false })),
     inventory: {},
+    npcs: freshNpcs(),
   };
+}
+
+function freshNpcs(): Record<string, NpcState> {
+  return Object.fromEntries(Object.keys(NPCS).map((id) => [id, { friendship: 0, lastTalkDay: 0, talks: 0 }]));
+}
+
+/** Opgraderer ældre gemte spil, så nye felter og flere marker kommer med. */
+export function migrate(state: GameState): GameState {
+  const fresh = newGame(state.seed);
+  state.npcs = { ...fresh.npcs, ...(state.npcs ?? {}) };
+  while (state.plots.length < fresh.plots.length) state.plots.push({ cropId: null, daysGrown: 0, watered: false });
+  return state;
 }
 
 /**
@@ -188,6 +219,42 @@ export class Game {
     return null;
   }
 
+  /** Er NPC'en ude (efter sit dagsskema)? */
+  isNpcOut(npcId: string): boolean {
+    const n = NPCS[npcId];
+    const h = this.state.clock.minute / 60;
+    return !!n && h >= n.schedule.from && h < n.schedule.to;
+  }
+
+  /** Tal med en NPC. Første samtale hver dag giver venskab og omdømme. */
+  talk(npcId: string): { name: string; line: string } {
+    const def = NPCS[npcId];
+    const s = this.state;
+    const npc = (s.npcs[npcId] ??= { friendship: 0, lastTalkDay: 0, talks: 0 });
+    let pool: string[];
+    if (npc.talks === 0) pool = def.lines.first;
+    else if (s.suspicion.value >= 50) pool = def.lines.suspicious;
+    else if (s.suspicion.value >= 25) pool = def.lines.wary;
+    else pool = def.lines.calm;
+    const line = pool[npc.talks % pool.length];
+    npc.talks += 1;
+    if (npc.lastTalkDay !== s.clock.day) {
+      npc.lastTalkDay = s.clock.day;
+      npc.friendship += 1;
+      s.reputation = clamp(s.reputation + def.reputationPerDailyTalk);
+      this.events.emit('log', { text: `+${def.reputationPerDailyTalk} omdømme (en hyggelig snak med ${def.name})` });
+    }
+    return { name: def.name, line };
+  }
+
+  /** Gå i seng: spring til næste morgen. */
+  sleep(): string | null {
+    const h = this.state.clock.minute / 60;
+    if (h >= 6 && h < 18) return 'Det er for tidligt at gå i seng – folk ville undre sig';
+    this.advanceToNextMorning();
+    return null;
+  }
+
   // ---- Gem / indlæs ----
 
   save(): string {
@@ -198,6 +265,6 @@ export class Game {
   static load(json: string): Game {
     const state = JSON.parse(json) as GameState;
     if (state.version !== 1) throw new Error(`Ukendt gemt version: ${state.version}`);
-    return new Game(state);
+    return new Game(migrate(state));
   }
 }

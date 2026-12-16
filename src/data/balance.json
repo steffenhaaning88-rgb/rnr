@@ -1,7 +1,7 @@
 {
   "startGold": 60,
   "startReputation": 20,
-  "plotCount": 6,
+  "plotCount": 12,
   "suspicion": {
     "thresholds": [25, 50, 75, 100],
     "dailyDecayBase": 1,

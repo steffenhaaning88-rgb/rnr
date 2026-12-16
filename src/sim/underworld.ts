@@ -322,15 +322,31 @@ export function workFactor(m: Monster): number {
   return 0.4 + (0.6 * m.mood) / 100;
 }
 
-/** Bredde-først-søgning fra en celle over gulv. Returnerer forrige-celle-kort (-2 = ikke nået). */
+/** Naboer man kan gå til: lige ud, og skråt hvis begge hjørner er fri (ingen skæring af hjørner). */
+export function walkNeighbors(uw: UnderworldState, i: number): number[] {
+  const out = neighbors(i).filter((n) => isWalkable(uw, n));
+  const { x, y } = xy(i);
+  for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= UW_W || ny >= UW_H) continue;
+    if (isWalkable(uw, idx(nx, ny)) && isWalkable(uw, idx(nx, y)) && isWalkable(uw, idx(x, ny))) out.push(idx(nx, ny));
+  }
+  return out;
+}
+
+/** Skridt-længde: et skråt skridt tager √2 så lang tid. */
+export const stepCost = (a: number, b: number) => (dist(a, b) === 2 ? Math.SQRT2 : 1);
+
+/** Bredde-først-søgning fra en celle over gulv (8 retninger). Returnerer forrige-celle-kort (-2 = ikke nået). */
 export function bfs(uw: UnderworldState, start: number): Int32Array {
   const prev = new Int32Array(uw.cells.length).fill(-2);
   prev[start] = -1;
   const q = [start];
   for (let h = 0; h < q.length; h++) {
     const c = q[h];
-    for (const n of neighbors(c)) {
-      if (prev[n] !== -2 || !isWalkable(uw, n)) continue;
+    // Lige skridt først, så stierne foretrækker pæne linjer.
+    for (const n of walkNeighbors(uw, c)) {
+      if (prev[n] !== -2) continue;
       prev[n] = c;
       q.push(n);
     }
@@ -594,7 +610,7 @@ function tickMonster(uw: UnderworldState, m: Monster, ctx: UwContext, minuteOfHo
   }
 
   if (m.path.length) {
-    m.step += 1 / def.minutesPerCell;
+    m.step += 1 / (def.minutesPerCell * stepCost(m.cell, m.path[0]));
     if (m.step >= 1) {
       const next = m.path.shift()!;
       if (!isWalkable(uw, next)) {

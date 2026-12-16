@@ -3,7 +3,7 @@ import balance from '../data/balance.json';
 import { ITEMS, TRAPS } from './items';
 import { Rng } from './rng';
 import {
-  activeHeroes, bfs, dist, Hero, HERO_ARMOR, HERO_SLEEP, heartCell, ladderCell, pathTo, removeTrap, standNextTo, trapAt,
+  activeHeroes, bfs, dist, Hero, stepCost, HERO_ARMOR, HERO_SLEEP, heartCell, ladderCell, pathTo, removeTrap, standNextTo, trapAt,
   UnderworldState, UwContext,
 } from './underworld';
 
@@ -131,7 +131,7 @@ function heroAct(uw: UnderworldState, h: Hero, ctx: UwContext): void {
 
   // Bevægelse
   if (h.path.length) {
-    h.step += 1 / def.minutesPerCell;
+    h.step += 1 / (def.minutesPerCell * stepCost(h.cell, h.path[0]));
     if (h.step < 1) return;
     const next = h.path.shift()!;
     if (uw.monsters.some((m) => !m.ko && m.cell === next)) {

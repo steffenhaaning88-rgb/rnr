@@ -70,7 +70,7 @@ export class UIScene extends Phaser.Scene {
     const s = this.session;
 
     this.dark = this.add.rectangle(0, 0, W, H, 0x10142e, 0).setOrigin(0);
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 120; i++) {
       this.lightPool.push(this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false));
     }
 
@@ -306,7 +306,7 @@ export class UIScene extends Phaser.Scene {
     const st = g.state;
     const under = s.location === 'underworld';
 
-    this.dark.setFillStyle(0x10142e, under ? 0.2 : darknessAt(st.clock.minute));
+    this.dark.setFillStyle(under ? 0x05040a : 0x10142e, under ? 0.62 : darknessAt(st.clock.minute));
     this.lightPool.forEach((img, i) => {
       const l = s.lights[i];
       if (!l) {

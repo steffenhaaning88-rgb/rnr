@@ -86,5 +86,14 @@
     "rate": 0.15,
     "perPlot": 2,
     "lateSuspicion": 5
+  },
+  "weather": {
+    "rainChance": 0.22
+  },
+  "festival": {
+    "everyDays": 14,
+    "reputation": 8,
+    "suspicion": -10,
+    "pumpkinBonus": 4
   }
 }

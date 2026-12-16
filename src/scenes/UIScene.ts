@@ -58,6 +58,7 @@ export class UIScene extends Phaser.Scene {
   private toastList: Phaser.GameObjects.Text[] = [];
   private lightPool: Phaser.GameObjects.Image[] = [];
   private helpBox!: Phaser.GameObjects.Container;
+  private rain: Phaser.GameObjects.Rectangle[] = [];
   private touchButtons: Array<{ c: Phaser.GameObjects.Arc; t: Phaser.GameObjects.Text; onlyUnder: boolean }> = [];
   private closeDialog: () => void = () => {};
   private dialogQueue: Array<[string, string]> = [];
@@ -179,6 +180,17 @@ export class UIScene extends Phaser.Scene {
     });
 
     this.setupTouch();
+
+    // Regn
+    for (let i = 0; i < 90; i++) {
+      this.rain.push(
+        this.add
+          .rectangle(Math.random() * W, Math.random() * H, 1.5, 9, 0xaac8ff, 0.5)
+          .setAngle(12)
+          .setVisible(false)
+          .setDepth(-1),
+      );
+    }
 
     // Hjælp (H)
     const hb = this.add.rectangle(0, 0, 720, 420, 0x1d1612, 0.96).setOrigin(0).setStrokeStyle(3, 0xc9a87a);
@@ -369,7 +381,18 @@ export class UIScene extends Phaser.Scene {
     const st = g.state;
     const under = s.location === 'underworld';
 
-    this.dark.setFillStyle(under ? 0x05040a : 0x10142e, under ? 0.62 : darknessAt(st.clock.minute));
+    const raining = !under && st.weather === 'rain';
+    this.dark.setFillStyle(under ? 0x05040a : 0x10142e, under ? 0.62 : Math.min(0.6, darknessAt(st.clock.minute) + (raining ? 0.12 : 0)));
+    for (const r of this.rain) {
+      r.setVisible(raining);
+      if (!raining) continue;
+      r.y += (dtMs / 1000) * 520;
+      r.x -= (dtMs / 1000) * 110;
+      if (r.y > H) {
+        r.y = -10;
+        r.x = Math.random() * (W + 100);
+      }
+    }
     this.lightPool.forEach((img, i) => {
       const l = s.lights[i];
       if (!l) {
@@ -385,7 +408,7 @@ export class UIScene extends Phaser.Scene {
       .map(([k, n]) => `${SHORT[k]} ${n}`)
       .join('  ');
     this.hud.setText(
-      `${formatTime(st.clock)} · ${PHASE_NAME[g.phase]}${under ? ' · Kælderen' : ''}${speed}\n` +
+      `${formatTime(st.clock)} · ${PHASE_NAME[g.phase]}${st.weather === 'rain' ? ' · Regn' : ''}${under ? ' · Kælderen' : ''}${speed}\n` +
         `Guld ${st.gold} (skat om ${7 - (st.clock.day % 7)} d: ${g.taxDue()})  Omdømme ${Math.floor(st.reputation)}\nFrø: ${CROPS[st.seed_choice].name}  ${goods}`,
     );
     this.hudBg.setSize(400, this.hud.height + 16);

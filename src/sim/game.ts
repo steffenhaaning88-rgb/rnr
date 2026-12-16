@@ -55,6 +55,8 @@ export interface GameState {
   raid: RaidState;
   /** Hvilket frø spilleren planter med (skiftes med Q). */
   seed_choice: string;
+  /** Dagens vejr. Regn vander markerne. */
+  weather?: 'sun' | 'rain';
   /** Varslet inspektion fra Kaptajn Vagn (dag, kl. 12). */
   inspection?: { day: number } | null;
   gameOver?: boolean;
@@ -262,6 +264,20 @@ export class Game {
     this.addSuspicion(-decay, 'Hverdagen går sin gang (omdømme dæmper snak)');
 
     if (s.clock.day % balance.tax.everyDays === 0) this.collectTax();
+    s.weather = this.rng.chance(balance.weather.rainChance) ? 'rain' : 'sun';
+    if (s.weather === 'rain') {
+      for (const p of s.plots) if (p.cropId) p.watered = true;
+      this.events.emit('log', { text: 'Det regner i dag – markerne vander sig selv' });
+    }
+    if (s.clock.day % balance.festival.everyDays === 0) {
+      this.events.emit('notice', {
+        title: 'Høstfest i Solbakke!',
+        text:
+          'I dag er der høstfest på torvet. Giv Borgmester Henrik et græskar (F) for ekstra omdømme – ' +
+          'byen elsker en landmand, der bidrager. Alle er glade, og ingen tænker på lyde om natten.',
+      });
+      this.addSuspicion(balance.festival.suspicion, 'Høstfest – byen har andet at tænke på');
+    }
     maybeScheduleRaid(s.raid, s.clock.day, this.wealth(), s.suspicion.value, this.rng);
     this.events.emit('newDay', { day: s.clock.day });
   }
@@ -517,7 +533,8 @@ export class Game {
     const S = balance.social;
     if ((this.inv[S.giftItem] ?? 0) < 1) return `Du har intet ${ITEMS[S.giftItem].name.toLowerCase()} at give`;
     this.inv[S.giftItem] -= 1;
-    this.state.reputation = clamp(this.state.reputation + S.giftReputation);
+    const festival = this.state.clock.day % balance.festival.everyDays === 0;
+    this.state.reputation = clamp(this.state.reputation + S.giftReputation + (festival ? balance.festival.pumpkinBonus : 0));
     this.addSuspicion(S.giftSuspicion, `${NPCS[npcId].name} fik et flot græskar – sikke en flink landmand`);
     return null;
   }

@@ -65,4 +65,10 @@ H viser en hjælpeskærm med alle taster. N slår lyden fra/til.
   lys om natten, vægge med dybde, partikler, rekvisitter og hjælpeskærm.
 - **Ekstra ✔** Lille Ida og Kaptajn Vagn holder øje med lemmen. Den onde hånd: uden værktøj kan du løfte et monster
   og sætte det ned et andet sted i kælderen.
+- **Natten til 17/12 ✔** 2,5D-grafik: klipper i kælderen er blokke med højde og kanter, bygninger, træer, lygter og
+  rekvisitter er høje sprites med dybdesortering, så man kan gå bag tage og trækroner (de bliver gennemsigtige).
+  Mørk kælder med lys fra lanterne, hjerte, kolber, krystaller og heltenes fakler. Græsvariation og bløde kanter,
+  konturer om figurerne. Monstre og helte går også skråt. Touch-styring (joystick og knapper) på telefon/tablet –
+  kan testes på computeren med `?touch` i adressen. Økonomi: ugentlig skat, lavere priser og højere løn.
+  Vejr (regn vander markerne) og høstfest hver 14. dag.
 

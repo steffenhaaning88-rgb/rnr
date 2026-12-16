@@ -1132,3 +1132,29 @@ for i, im in enumerate(GROUND):
     gs.paste(im, (i * T, 0))
 gs.save(OUT / "ground.png")
 print("Jord-variation skrevet")
+
+
+# ================= Kontur om figurerne =================
+def outline_sheet(path, color=(26, 18, 14, 255)):
+    """Giv alle figurer en mørk 1-px kontur, så de står skarpt mod baggrunden."""
+    img = Image.open(path).convert("RGBA")
+    w, h = img.size
+    src = img.load()
+    out = img.copy()
+    dst = out.load()
+    for y in range(h):
+        for x in range(w):
+            if src[x, y][3] > 0:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and src[nx, ny][3] > 200:
+                    # Ikke om skyggen under fødderne (halvgennemsigtig) – kun om selve figuren.
+                    dst[x, y] = color
+                    break
+    out.save(path)
+
+
+for name in ["player", "henrik", "astrid", "freja", "torben", "warrior", "thief", "paladin", "vagn", "ida", "imp", "myconid", "golem"]:
+    outline_sheet(OUT / f"{name}.png")
+print("Konturer tilføjet")

@@ -52,6 +52,9 @@ export interface GameState {
   raid: RaidState;
   /** Hvilket frø spilleren planter med (skiftes med Q). */
   seed_choice: string;
+  /** Varslet inspektion fra Kaptajn Vagn (dag, kl. 12). */
+  inspection?: { day: number } | null;
+  gameOver?: boolean;
   /** Engangs-hændelser, fx om spilleren har set kælderen. */
   flags?: Record<string, boolean>;
   stats: { earned: number };
@@ -65,6 +68,8 @@ export type GameEvents = {
   threshold: { threshold: number };
   log: { text: string };
   raidReport: { lines: string[] };
+  notice: { title: string; text: string };
+  gameOver: { day: number };
 };
 
 const freshPlot = (): Plot => ({ cropId: null, daysGrown: 0, watered: false });
@@ -175,6 +180,8 @@ export class Game {
   private onHour(): void {
     const hour = this.state.clock.minute / 60;
     if (hour === 6) this.dawn();
+    const insp = this.state.inspection;
+    if (insp && insp.day === this.state.clock.day && hour === balance.inspection.hour) this.runInspection();
   }
 
   private dawn(): void {
@@ -211,9 +218,60 @@ export class Game {
 
   addSuspicion(amount: number, reason: string): void {
     const s = this.state;
+    if (s.gameOver) return;
     const crossed = changeSuspicion(s.suspicion, s.clock.day, amount, reason, balance.suspicion.thresholds);
     this.events.emit('suspicion', { amount, reason, value: s.suspicion.value });
-    if (crossed !== null) this.events.emit('threshold', { threshold: crossed });
+    if (crossed === null) return;
+    this.events.emit('threshold', { threshold: crossed });
+    if (crossed === 50 && !s.inspection) {
+      s.inspection = { day: s.clock.day + 1 };
+      this.events.emit('notice', {
+        title: 'Brev fra rådhuset',
+        text:
+          'Kære landmand. Af hensyn til byens tryghed aflægger Kaptajn Vagn Dem et venligt besøg i morgen kl. 12. ' +
+          'Det er naturligvis bare en formalitet.\n– Borgmester Henrik\n\n(Sørg for, at der ikke ligger eliksirer eller heltevåben på lageret, når han kommer.)',
+      });
+    }
+    if (crossed === 75) {
+      this.events.emit('notice', {
+        title: 'Uro i Solbakke',
+        text: 'Elite-helte er slået lejr uden for byen. Næste gang eventyrere kommer, har de en paladin med – og paladiner sover ikke ret længe.',
+      });
+    }
+    if (crossed === 100) {
+      s.gameOver = true;
+      this.events.emit('gameOver', { day: s.clock.day });
+    }
+  }
+
+  /** Kaptajn Vagn kigger efter beviser. */
+  private runInspection(): void {
+    const s = this.state;
+    const I = balance.inspection;
+    s.inspection = null;
+    const found = I.evidence.filter((k) => (this.inv[k] ?? 0) > 0);
+    if (found.length) {
+      const n = found.reduce((a, k) => a + this.inv[k], 0);
+      for (const k of found) this.inv[k] = 0;
+      this.addSuspicion(I.foundSuspicion, `Kaptajn Vagn fandt ${n} mistænkelige ting på gården og tog dem med`);
+      this.events.emit('notice', {
+        title: 'Kaptajn Vagns inspektion',
+        text: `"Hvad er DET her?" Kaptajn Vagn holder ${found.map((k) => ITEMS[k].name.toLowerCase()).join(' og ')} op mod lyset og tager det hele med. "Jeg holder øje med Dem."`,
+      });
+    } else {
+      this.addSuspicion(I.cleanSuspicion, 'Kaptajn Vagns inspektion fandt intet');
+      s.reputation = clamp(s.reputation + I.cleanReputation);
+      this.events.emit('notice', {
+        title: 'Kaptajn Vagns inspektion',
+        text: '"Kartofler, kartofler og … flere kartofler." Kaptajn Vagn ser næsten skuffet ud. "Alt i orden. Undskyld ulejligheden."',
+      });
+    }
+  }
+
+  /** Frøpris – stiger, når byen er mistænksom. */
+  seedPrice(cropId: string): number {
+    const base = CROPS[cropId].seedPrice;
+    return this.state.suspicion.value >= 25 ? Math.ceil(base * balance.suspicion.seedPriceFactorAt25) : base;
   }
 
   // ---- Landbrug ----
@@ -230,8 +288,9 @@ export class Game {
     if (!p || !crop) return 'Ukendt mark eller afgrøde';
     if (this.phase !== 'day') return 'Man planter ikke i mørke – det ser mistænkeligt ud';
     if (p.cropId) return 'Marken er allerede tilsået';
-    if (this.state.gold < crop.seedPrice) return 'Ikke råd til frø';
-    this.state.gold -= crop.seedPrice;
+    const price = this.seedPrice(cropId);
+    if (this.state.gold < price) return 'Ikke råd til frø';
+    this.state.gold -= price;
     Object.assign(p, freshPlot(), { cropId });
     return null;
   }

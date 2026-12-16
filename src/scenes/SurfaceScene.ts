@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import balance from '../data/balance.json';
+import { sfx } from '../audio';
 import { CROPS, Game, ITEMS, NPCS } from '../sim/game';
 import { cellAt, Interaction, LEGEND, MAP_H, MAP_W, PLOT_CELLS, plotIndexAt, SURFACE_MAP } from '../world/surfaceMap';
 import { Dir, DIR_OFFSET, DIR_ROW, facingCell, getSession, MoveKeys, movePlayer, Session, TILE } from './shared';
@@ -105,7 +106,7 @@ export class SurfaceScene extends Phaser.Scene {
     kb.on('keydown-Q', () => {
       if (!this.scene.isActive()) return;
       const id = this.sim.cycleSeed();
-      this.session.toast(`Frø: ${CROPS[id].name} (${CROPS[id].seedPrice} guld, ${CROPS[id].daysToGrow} dage)`);
+      this.session.toast(`Frø: ${CROPS[id].name} (${this.sim.seedPrice(id)} guld, ${CROPS[id].daysToGrow} dage)`);
     });
 
     // Når vi kommer op ad stigen, står vi ved lemmen.
@@ -122,7 +123,7 @@ export class SurfaceScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const dt = dtMs / 1000;
     const s = this.session;
-    s.help = 'WASD: gå   E: handling   F: gave/særlig handling   Q: skift frø   Tab: mistanke   P: pause   1/2/3: tid';
+    s.help = 'WASD: gå   E: handling   F: gave/særlig handling   Q: skift frø   Tab: mistanke   P: pause   1/2/3: tid   N: lyd';
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(
         this.player, this.keys, dt, PLAYER_SPEED, this.facing,
@@ -244,7 +245,7 @@ export class SurfaceScene extends Phaser.Scene {
         const p = g.state.plots[i];
         if (!p.cropId) {
           const c = CROPS[g.state.seed_choice];
-          return `E: Plant ${c.name.toLowerCase()} (${c.seedPrice} guld)   Q: skift frø`;
+          return `E: Plant ${c.name.toLowerCase()} (${g.seedPrice(c.id)} guld)   Q: skift frø`;
         }
         if (g.isRipe(i)) return 'E: Høst';
         if (!p.watered) return 'E: Vand marken';
@@ -298,12 +299,16 @@ export class SurfaceScene extends Phaser.Scene {
         const i = plotIndexAt(t.cell!.tx, t.cell!.ty);
         const p = g.state.plots[i];
         let err: string | null;
-        if (!p.cropId) err = g.plant(i);
-        else if (g.isRipe(i)) err = g.harvest(i);
+        let ok: Parameters<typeof sfx>[0] = 'click';
+        if (!p.cropId) [err, ok] = [g.plant(i), 'plant'];
+        else if (g.isRipe(i)) [err, ok] = [g.harvest(i), 'plant'];
         else if (!p.watered) err = g.water(i);
         else if (!p.fertilized && (g.inv.compost ?? 0) > 0) err = g.fertilize(i);
         else err = 'Marken er vandet – den vokser i nat';
-        if (err) s.toast(err);
+        if (err) {
+          s.toast(err);
+          sfx('fail');
+        } else sfx(ok);
         return;
       }
       case 'stall': {
@@ -315,10 +320,14 @@ export class SurfaceScene extends Phaser.Scene {
       case 'sleep': {
         const err = g.sleep();
         if (err) s.toast(err);
-        else this.cameras.main.flash(600, 0, 0, 0);
+        else {
+          sfx('sleep');
+          this.cameras.main.flash(600, 0, 0, 0);
+        }
         return;
       }
       case 'hatch':
+        sfx('door');
         this.cameras.main.fadeOut(250, 0, 0, 0);
         this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
           this.scene.sleep();

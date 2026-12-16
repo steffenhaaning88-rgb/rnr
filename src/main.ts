@@ -3,6 +3,7 @@ import { BootScene } from './scenes/BootScene';
 import { SurfaceScene } from './scenes/SurfaceScene';
 import { UIScene } from './scenes/UIScene';
 import { UnderworldScene } from './scenes/UnderworldScene';
+import { TitleScene } from './scenes/TitleScene';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -12,7 +13,7 @@ const game = new Phaser.Game({
   pixelArt: true, // skarpe 32×32-sprites, ingen udtværing
   backgroundColor: '#14110f',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, SurfaceScene, UnderworldScene, UIScene],
+  scene: [BootScene, TitleScene, SurfaceScene, UnderworldScene, UIScene],
 });
 
 // Til fejlfinding i browserens konsol: rnrGame.scene.getScene('Surface').sim.state

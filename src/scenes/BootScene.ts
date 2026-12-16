@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { loadOrNewGame, Session, TILE } from './shared';
+import { TILE } from './shared';
 
 export { TILE };
 
@@ -17,7 +17,7 @@ export class BootScene extends Phaser.Scene {
     sheet('crops');
     sheet('player');
     sheet('henrik');
-    for (const k of ['astrid', 'freja', 'torben', 'warrior', 'thief']) sheet(k);
+    for (const k of ['astrid', 'freja', 'torben', 'warrior', 'thief', 'paladin']) sheet(k);
     sheet('uw_tiles');
     sheet('mushrooms');
     sheet('imp');
@@ -26,7 +26,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     // Gåanimationer: rækker = ned, op, venstre, højre; kolonner = stå, skridt A, skridt B.
-    for (const who of ['player', 'henrik', 'astrid', 'freja', 'torben', 'warrior', 'thief']) {
+    for (const who of ['player', 'henrik', 'astrid', 'freja', 'torben', 'warrior', 'thief', 'paladin']) {
       ['down', 'up', 'left', 'right'].forEach((dir, row) => {
         this.anims.create({
           key: `${who}-walk-${dir}`,
@@ -44,8 +44,6 @@ export class BootScene extends Phaser.Scene {
         repeat: -1,
       });
     }
-    this.registry.set('session', new Session(loadOrNewGame()));
-    this.scene.start('Surface');
-    this.scene.launch('UI');
+    this.scene.start('Title');
   }
 }

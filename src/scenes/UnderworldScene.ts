@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import balance from '../data/balance.json';
+import { sfx } from '../audio';
 import { RECIPES, TRAPS } from '../sim/items';
 import {
   benchAt, cellAt, Cell, fungusStats, heartCell, Hero, humidity, idx, isWalkable, Monster, MONSTERS, toggleFungus,
@@ -43,6 +44,8 @@ export class UnderworldScene extends Phaser.Scene {
   private marks: Phaser.GameObjects.Image[] = [];
   private shrooms: Phaser.GameObjects.Image[] = [];
   private trapImgs: Phaser.GameObjects.Image[] = [];
+  private faces: Phaser.GameObjects.Image[] = [];
+  private shadows: Phaser.GameObjects.Image[] = [];
   private benchLabels = new Map<number, Phaser.GameObjects.Text>();
   private lastCells = '';
   private player!: Phaser.GameObjects.Sprite;
@@ -73,6 +76,8 @@ export class UnderworldScene extends Phaser.Scene {
     for (let i = 0; i < UW_W * UW_H; i++) {
       const { x, y } = xy(i);
       this.tiles.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 0).setOrigin(0).setDepth(-10));
+      this.faces.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 12).setOrigin(0).setDepth(-9.5).setVisible(false));
+      this.shadows.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 13).setOrigin(0).setDepth(-9.4).setVisible(false));
       this.trapImgs.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 10).setOrigin(0).setDepth(-8).setVisible(false));
       this.shrooms.push(this.add.image(x * TILE, y * TILE, 'mushrooms', 0).setOrigin(0).setDepth(y * TILE + 20).setVisible(false));
       this.marks.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 7).setOrigin(0).setDepth(8000).setVisible(false));
@@ -238,6 +243,7 @@ export class UnderworldScene extends Phaser.Scene {
   private interact(near: Near): void {
     const g = this.session.sim;
     if (near.kind === 'ladder') {
+      sfx('door');
       this.cameras.main.fadeOut(250, 0, 0, 0);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
         this.scene.sleep();
@@ -292,11 +298,27 @@ export class UnderworldScene extends Phaser.Scene {
   private drawCells(): void {
     const uw = this.uw;
     if (uw.cells !== this.lastCells) {
+      let dug = false;
       for (let i = 0; i < uw.cells.length; i++) {
-        if (uw.cells[i] !== this.lastCells[i]) this.tiles[i].setFrame(FRAME[uw.cells[i] as Cell]);
+        if (uw.cells[i] !== this.lastCells[i]) {
+          this.tiles[i].setFrame(FRAME[uw.cells[i] as Cell]);
+          if (this.lastCells && uw.cells[i] === '.' && (this.lastCells[i] === '#' || this.lastCells[i] === 'c')) {
+            dug = true;
+            this.dust(i);
+          }
+        }
       }
+      if (dug && this.scene.isActive()) sfx('dig');
       this.lastCells = uw.cells;
       this.drawHumidity();
+      // Klippevægge med gulv nedenfor får en forside, og gulvet under dem en skygge.
+      const solid = (c: string) => c === '#' || c === 'c' || c === 'B' || c === '~';
+      for (let i = 0; i < uw.cells.length; i++) {
+        const below = i + UW_W < uw.cells.length ? uw.cells[i + UW_W] : 'B';
+        const above = i - UW_W >= 0 ? uw.cells[i - UW_W] : 'B';
+        this.faces[i].setVisible(solid(uw.cells[i]) && !solid(below));
+        this.shadows[i].setVisible(!solid(uw.cells[i]) && solid(above));
+      }
     }
     const marked = new Set(uw.marks);
     const traps = new Map(uw.traps.map((t) => [t.cell, t.type]));
@@ -331,6 +353,24 @@ export class UnderworldScene extends Phaser.Scene {
         label.destroy();
         this.benchLabels.delete(cell);
       }
+    }
+  }
+
+  /** Lille støvsky, når en klippe er gravet ud. */
+  private dust(i: number): void {
+    const { x, y } = xy(i);
+    for (let k = 0; k < 8; k++) {
+      const p = this.add
+        .rectangle(cx(x) + Phaser.Math.Between(-10, 10), y * TILE + Phaser.Math.Between(8, 24), 3, 3, 0x8a7a68)
+        .setDepth(9000);
+      this.tweens.add({
+        targets: p,
+        y: p.y - Phaser.Math.Between(6, 18),
+        x: p.x + Phaser.Math.Between(-8, 8),
+        alpha: 0,
+        duration: Phaser.Math.Between(400, 800),
+        onComplete: () => p.destroy(),
+      });
     }
   }
 
@@ -440,6 +480,14 @@ export class UnderworldScene extends Phaser.Scene {
             : '';
     a.label.setText(label).setPosition(sp.x, sp.y - 34);
     this.drawBar(a, raid ? m.hp / MONSTERS[m.kind].hp : 1, 0x8fd14f);
+    // Myconider drysser sporer.
+    if (m.kind === 'myconid' && !m.ko && Math.random() < dt * 2.5) {
+      const p = this.add
+        .circle(sp.x + Phaser.Math.Between(-12, 12), sp.y - Phaser.Math.Between(16, 28), 1.5, 0xd9f2a6, 0.9)
+        .setDepth(9000)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: p, y: p.y - 14, x: p.x + Phaser.Math.Between(-6, 6), alpha: 0, duration: 1400, onComplete: () => p.destroy() });
+    }
   }
 
   private drawHero(h: Hero, a: Actor, pos: { x: number; y: number }, dt: number): void {

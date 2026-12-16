@@ -12,7 +12,8 @@
     "dailyDecayBase": 1,
     "dailyDecayPerReputation": 0.03,
     "unwateredPlotAmount": 0.5,
-    "digByDayAmount": 0.75
+    "digByDayAmount": 0.75,
+    "seedPriceFactorAt25": 1.25
   },
   "underworld": {
     "startMushrooms": 6,
@@ -51,5 +52,17 @@
     "giftReputation": 3,
     "rumorCost": 60,
     "rumorSuspicion": -8
+  },
+  "inspection": {
+    "hour": 12,
+    "evidence": [
+      "gear",
+      "elixir_1",
+      "elixir_2",
+      "elixir_3"
+    ],
+    "foundSuspicion": 12,
+    "cleanSuspicion": -15,
+    "cleanReputation": 3
   }
 }

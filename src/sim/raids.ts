@@ -3,7 +3,7 @@ import balance from '../data/balance.json';
 import { ITEMS, TRAPS } from './items';
 import { Rng } from './rng';
 import {
-  activeHeroes, bfs, dist, Hero, HERO_ARMOR, heartCell, ladderCell, pathTo, removeTrap, standNextTo, trapAt,
+  activeHeroes, bfs, dist, Hero, HERO_ARMOR, HERO_SLEEP, heartCell, ladderCell, pathTo, removeTrap, standNextTo, trapAt,
   UnderworldState, UwContext,
 } from './underworld';
 
@@ -21,11 +21,16 @@ export interface HeroDef {
   disarmChance: number;
   goal: 'plunder' | 'steal';
   fleeBelow: number;
+  /** Hvor længe søvn virker (1 = fuldt, 0.4 = paladinens hellige modstand). */
+  sleepFactor: number;
   names: string[];
 }
 
 export const HEROES: Record<string, HeroDef> = Object.fromEntries((heroesData as unknown as HeroDef[]).map((h) => [h.id, h]));
-for (const h of Object.values(HEROES)) HERO_ARMOR[h.id] = h.armor;
+for (const h of Object.values(HEROES)) {
+  HERO_ARMOR[h.id] = h.armor;
+  HERO_SLEEP[h.id] = h.sleepFactor;
+}
 
 export interface RaidState {
   /** Næste planlagte angreb: natten mellem `day` og `day + 1`, kl. 23. */
@@ -52,6 +57,8 @@ export function maybeScheduleRaid(raid: RaidState, day: number, wealth: number, 
   const size = day < 8 ? 1 : day < 16 ? 2 : 3;
   const party: string[] = [];
   for (let i = 0; i < size; i++) party.push(rng.chance(0.5) ? 'warrior' : 'thief');
+  // Ved høj mistanke sender byen en paladin med.
+  if (suspicion >= 75) party.push('paladin');
   raid.pending = { day: day + R.daysAhead, party, known: false };
 }
 
@@ -60,7 +67,8 @@ export function partyDescription(party: string[]): string {
   for (const p of party) count[p] = (count[p] ?? 0) + 1;
   const words = Object.entries(count).map(([k, n]) => {
     const name = HEROES[k].name.toLowerCase();
-    return n === 1 ? `en ${name}` : `${n} ${k === 'thief' ? 'tyve' : 'krigere'}`;
+    const plural: Record<string, string> = { thief: 'tyve', warrior: 'krigere', paladin: 'paladiner' };
+    return n === 1 ? `en ${name}` : `${n} ${plural[k]}`;
   });
   return words.join(' og ');
 }
@@ -194,7 +202,7 @@ function stepOnTrap(uw: UnderworldState, h: Hero, ctx: UwContext): void {
   if (t.type === 'spore') {
     const victims = activeHeroes(uw).filter((o) => dist(o.cell, h.cell) <= (TRAPS.spore.radius ?? 0));
     for (const v of victims) {
-      v.asleep = TRAPS.spore.sleepMinutes ?? 240;
+      v.asleep = Math.round((TRAPS.spore.sleepMinutes ?? 240) * HEROES[v.kind].sleepFactor);
       v.path = [];
     }
     ctx.log(`Spore-minen eksploderer i en sky af søvn – ${victims.map((v) => v.name).join(' og ')} falder om`);

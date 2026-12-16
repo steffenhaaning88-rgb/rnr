@@ -10,3 +10,5 @@
 9 bench
 10 trap_spore
 11 trap_vine
+12 face
+13 shadow

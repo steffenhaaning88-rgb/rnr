@@ -25,6 +25,7 @@ export class Session {
 
   constructor(public sim: Game) {
     sim.events.on('newDay', () => saveGame(sim));
+    sim.events.on('gameOver', () => saveGame(sim));
   }
 
   toast(text: string, bad = false): void {

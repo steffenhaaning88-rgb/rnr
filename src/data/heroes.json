@@ -9,7 +9,13 @@
     "disarmChance": 0,
     "goal": "plunder",
     "fleeBelow": 0.25,
-    "names": ["Sir Bjarke", "Dagmar Jernhånd", "Ulf den Uforfærdede", "Ridder Kasper"]
+    "names": [
+      "Sir Bjarke",
+      "Dagmar Jernhånd",
+      "Ulf den Uforfærdede",
+      "Ridder Kasper"
+    ],
+    "sleepFactor": 1
   },
   {
     "id": "thief",
@@ -21,6 +27,29 @@
     "disarmChance": 0.5,
     "goal": "steal",
     "fleeBelow": 0.5,
-    "names": ["Lange Lis", "Fingernem Frode", "Skyggen", "Mads Lommeløs"]
+    "names": [
+      "Lange Lis",
+      "Fingernem Frode",
+      "Skyggen",
+      "Mads Lommeløs"
+    ],
+    "sleepFactor": 1
+  },
+  {
+    "id": "paladin",
+    "name": "Paladin",
+    "hp": 110,
+    "damagePerMinute": 1.3,
+    "minutesPerCell": 3,
+    "armor": 0.6,
+    "disarmChance": 0.2,
+    "goal": "plunder",
+    "fleeBelow": 0.2,
+    "sleepFactor": 0.4,
+    "names": [
+      "Sankt Gorm",
+      "Hellige Helga",
+      "Brodersen den Lysende"
+    ]
   }
 ]

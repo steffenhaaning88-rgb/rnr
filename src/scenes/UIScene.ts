@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { isMuted, sfx, toggleMute } from '../audio';
 import { formatTime, Phase } from '../sim/clock';
 import { CROPS } from '../sim/items';
 import { partyDescription } from '../sim/raids';
@@ -52,6 +53,8 @@ export class UIScene extends Phaser.Scene {
   private dialogBox!: Phaser.GameObjects.Rectangle;
   private dialogMore!: Phaser.GameObjects.Text;
   private toastList: Phaser.GameObjects.Text[] = [];
+  private dialogQueue: Array<[string, string]> = [];
+  private gameOver!: Phaser.GameObjects.Container;
 
   constructor() {
     super('UI');
@@ -101,15 +104,21 @@ export class UIScene extends Phaser.Scene {
     kb.on('keydown-ONE', () => (s.speed = 0));
     kb.on('keydown-TWO', () => (s.speed = 1));
     kb.on('keydown-THREE', () => (s.speed = 2));
-    kb.on('keydown-F9', () => {
-      if (confirm('Starte et helt nyt spil? Det gemte spil slettes.')) {
-        localStorage.clear();
+    kb.on('keydown-N', () => this.toast(toggleMute() ? 'Lyd slået fra' : 'Lyd slået til', false));
+    kb.on('keydown-ENTER', () => {
+      if (this.gameOver.visible) {
+        localStorage.removeItem('rnr-save-v1');
         location.reload();
       }
     });
     const close = () => {
       if (!this.dialog.visible) return;
       this.dialog.setVisible(false);
+      const next = this.dialogQueue.shift();
+      if (next) {
+        this.time.delayedCall(80, () => s.dialog(next[0], next[1]));
+        return;
+      }
       // Vent et øjeblik, så samme tastetryk ikke starter en ny handling.
       this.time.delayedCall(50, () => (s.dialogOpen = false));
     };
@@ -119,6 +128,11 @@ export class UIScene extends Phaser.Scene {
 
     s.events.on('toast', (t: string, bad: boolean) => this.toast(t, bad));
     s.events.on('dialog', (name: string, line: string) => {
+      if (this.dialog.visible) {
+        this.dialogQueue.push([name, line]);
+        return;
+      }
+      sfx('talk');
       this.dialogName.setText(name);
       this.dialogText.setText(line);
       // Boksen vokser med teksten og står altid over hjælpelinjen.
@@ -136,6 +150,52 @@ export class UIScene extends Phaser.Scene {
     ev.on('log', ({ text }) => this.toast(text, false));
     ev.on('newDay', ({ day }) => this.toast(`Dag ${day} begynder · spillet er gemt`, false));
     ev.on('raidReport', ({ lines }) => s.dialog('Rapport fra kælderen', lines.join('\n')));
+    ev.on('notice', ({ title, text }) => s.dialog(title, text));
+    ev.on('gameOver', () => this.showGameOver());
+    ev.on('log', ({ text }) => {
+      if (/^(Solgte|Lønningsdag)/.test(text)) sfx('coin');
+      else if (text.includes('Eventyrere er kommet')) sfx('alarm');
+      else if (/spore/i.test(text)) sfx('spore');
+      else if (text.includes('bevidstløs')) sfx('thump');
+    });
+    ev.on('threshold', () => sfx('fail'));
+
+    // Spil slut-skærm
+    const veil = this.add.rectangle(0, 0, W, H, 0x1a0606, 0.88).setOrigin(0);
+    const t1 = this.add.text(W / 2, 110, 'Fakler og høtyve', { ...FONT, fontSize: '44px', color: '#ff9a7a' }).setOrigin(0.5);
+    const t2 = this.add
+      .text(W / 2, 165, '', { ...FONT, fontSize: '16px', align: 'center', wordWrap: { width: 700 }, lineSpacing: 6 })
+      .setOrigin(0.5, 0);
+    const t3 = this.add.text(W / 2, 430, 'Tryk Enter for at starte forfra', { ...FONT, fontSize: '16px', color: '#e8c66a' }).setOrigin(0.5);
+    this.gameOver = this.add.container(0, 0, [veil, t1, t2, t3]).setVisible(false).setDepth(10000);
+    this.gameOver.setData('text', t2);
+    if (s.sim.state.gameOver) this.showGameOver();
+
+    if (this.registry.get('freshGame') && !s.sim.state.flags?.intro) {
+      s.sim.state.flags = { ...(s.sim.state.flags ?? {}), intro: true };
+      s.dialog(
+        'Et brev fra notaren',
+        'Kære arving. Deres afdøde grandonkel har efterladt Dem en gård ved Solbakke. Den er lidt forfalden. ' +
+          'Der er også en kælder. Vi anbefaler, at De ikke går derned. God fornøjelse.',
+      );
+      s.dialog(
+        'Sådan spiller du',
+        'Om dagen: dyrk kartofler (E på markerne), sælg i boden på torvet og snak med folk – det holder mistanken nede.\n' +
+          'Lemmen ved huset fører ned i kælderen. Hvad du gør dernede, er din sag. Bare ingen opdager det.\n' +
+          'Når mistanken (øverst til højre) når 100, kommer landsbyen med fakler og høtyve.',
+      );
+    }
+  }
+
+  private showGameOver(): void {
+    const st = this.session.sim.state;
+    (this.gameOver.getData('text') as Phaser.GameObjects.Text).setText(
+      `Dag ${st.clock.day}. Mistanken nåede 100.\n\nLandsbyen Solbakke stod en morgen samlet ved din låge – med fakler, høtyve og ` +
+        `Kaptajn Vagn forrest. Lemmen blev fundet. Hjertet blev fundet. Imps'ene flygtede ud i skoven.\n\n` +
+        `Du tjente ${st.stats.earned} guld, før det hele brændte.`,
+    );
+    this.gameOver.setVisible(true);
+    this.session.paused = true;
   }
 
   private toast(text: string, bad: boolean): void {
@@ -203,7 +263,7 @@ export class UIScene extends Phaser.Scene {
 
     this.dark.setFillStyle(0x10142e, under ? 0.2 : darknessAt(st.clock.minute));
 
-    const speed = s.paused ? ' (PAUSE)' : SPEEDS[s.speed] > 10 ? ` ×${SPEEDS[s.speed] / 10}` : '';
+    const speed = (s.paused ? ' (PAUSE)' : SPEEDS[s.speed] > 10 ? ` ×${SPEEDS[s.speed] / 10}` : '') + (isMuted() ? ' [lyd fra]' : '');
     const goods = Object.entries(st.inventory)
       .filter(([k, n]) => n > 0 && SHORT[k])
       .map(([k, n]) => `${SHORT[k]} ${n}`)

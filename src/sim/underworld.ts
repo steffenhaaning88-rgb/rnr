@@ -566,6 +566,7 @@ function fightHero(uw: UnderworldState, m: Monster): void {
 
 /** Udfyldes af raids.ts, så underverdenen kan kende heltenes rustning uden en cirkulær import. */
 export const HERO_ARMOR: Record<string, number> = {};
+export const HERO_SLEEP: Record<string, number> = {};
 
 function tickMonster(uw: UnderworldState, m: Monster, ctx: UwContext, minuteOfHour: number): void {
   if (m.ko) return;
@@ -578,7 +579,7 @@ function tickMonster(uw: UnderworldState, m: Monster, ctx: UwContext, minuteOfHo
       const targets = activeHeroes(uw).filter((h) => h.asleep <= 0 && !h.bound && dist(h.cell, m.cell) <= def.spores!.radius);
       if (targets.length) {
         for (const h of targets) {
-          h.asleep = def.spores.sleepMinutes;
+          h.asleep = Math.round(def.spores.sleepMinutes * (HERO_SLEEP[h.kind] ?? 1));
           h.path = [];
         }
         m.sporeCooldown = def.spores.cooldown;

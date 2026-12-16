@@ -430,6 +430,8 @@ LOOKS_EXTRA = {
                    hair="#3a2a20", hat="bald", beard="#4a3426", girth=3, belt="#2b2420"),
     "warrior": dict(skin="#e8b88a", shirt="#8d939c", shirt_dark="#6b7079", pants="#4a4f57", boots="#2b2e33",
                     hair="#c9a05a", hat="helmet", belt="#7a3b2e", girth=1),
+    "paladin": dict(skin="#efc8a0", shirt="#e8e4d8", shirt_dark="#b8b2a0", pants="#c9a24a", boots="#6b5a2b",
+                    hair="#e8d9a0", hat="helmet", belt="#e8c66a", girth=2),
     "thief": dict(skin="#e3b48c", shirt="#3c4a35", shirt_dark="#2c3727", pants="#2b2a26", boots="#1a1916",
                   hair="#2b2a26", hat="hood", hood="#2f3b2c", belt="#5a3d22"),
 }
@@ -575,10 +577,34 @@ def trap(kind):
     return img
 
 
+def wall_face():
+    # Lægges over en klippe-celle, der har gulv under sig: giver klippen en forside (2,5D).
+    img = new()
+    d = ImageDraw.Draw(img)
+    rng = random.Random(47)
+    d.rectangle([0, 18, 31, 31], fill=hexc("#2f2722"))
+    for y in range(18, 32, 4):
+        d.line([(0, y), (31, y)], fill=hexc("#3a3029"))
+    for _ in range(14):
+        x, y = rng.randrange(0, 31), rng.randrange(19, 31)
+        img.putpixel((x, y), hexc(rng.choice(["#463a31", "#231c18"])))
+    d.line([(0, 18), (31, 18)], fill=hexc("#6a5b4e"))
+    d.line([(0, 17), (31, 17)], fill=hexc("#1c1714", 160))
+    return img
+
+
+def floor_shadow():
+    img = new()
+    d = ImageDraw.Draw(img)
+    for k in range(7):
+        d.line([(0, k), (31, k)], fill=(0, 0, 0, 120 - k * 16))
+    return img
+
+
 UW_TILES = [("rock", rock()), ("floor", cave_floor()), ("fungus", fungus_floor()), ("heart", heart()),
             ("ladder", ladder()), ("water", water_vein()), ("bedrock", rock(45, "#2a2420", "#342c27", "#1c1815")),
             ("mark", mark()), ("crystal", crystal_vein()), ("bench", bench()), ("trap_spore", trap("spore")),
-            ("trap_vine", trap("vine"))]
+            ("trap_vine", trap("vine")), ("face", wall_face()), ("shadow", floor_shadow())]
 sheet = Image.new("RGBA", (T * len(UW_TILES), T))
 for i, (_, im) in enumerate(UW_TILES):
     sheet.paste(im, (i * T, 0))

@@ -70,8 +70,9 @@ describe('mistanke', () => {
     const g = new Game(newGame());
     g.addSuspicion(500, 'a');
     expect(g.state.suspicion.value).toBe(100);
-    g.addSuspicion(-500, 'b');
-    expect(g.state.suspicion.value).toBe(0);
+    const h = new Game(newGame());
+    h.addSuspicion(-500, 'b');
+    expect(h.state.suspicion.value).toBe(0);
   });
 });
 
@@ -123,5 +124,46 @@ describe('NPC og søvn', () => {
     const g = Game.load(JSON.stringify(old));
     expect(g.state.plots.length).toBe(12);
     expect(g.state.npcs.henrik.talks).toBe(0);
+  });
+});
+
+describe('mistankens konsekvenser', () => {
+  it('ved 50 varsles en inspektion, som finder beviser', () => {
+    const g = new Game(newGame());
+    const notices: string[] = [];
+    g.events.on('notice', (n) => notices.push(n.title));
+    g.addSuspicion(55, 'test');
+    expect(g.state.inspection).toEqual({ day: 2 });
+    g.state.inventory.gear = 2;
+    g.advanceToNextMorning();
+    g.advance(6 * 60); // kl. 12
+    expect(g.state.inventory.gear).toBe(0);
+    expect(notices).toContain('Kaptajn Vagns inspektion');
+    expect(g.state.suspicion.value).toBeGreaterThan(55);
+  });
+
+  it('en ren inspektion sænker mistanken', () => {
+    const g = new Game(newGame());
+    g.addSuspicion(55, 'test');
+    g.advanceToNextMorning();
+    const before = g.state.suspicion.value;
+    g.advance(6 * 60);
+    expect(g.state.suspicion.value).toBeLessThan(before);
+  });
+
+  it('ved 100 er spillet tabt', () => {
+    const g = new Game(newGame());
+    let over = false;
+    g.events.on('gameOver', () => (over = true));
+    g.addSuspicion(120, 'test');
+    expect(over).toBe(true);
+    expect(g.state.gameOver).toBe(true);
+  });
+
+  it('frø bliver dyrere ved 25 i mistanke', () => {
+    const g = new Game(newGame());
+    expect(g.seedPrice('potato')).toBe(10);
+    g.addSuspicion(30, 'test');
+    expect(g.seedPrice('potato')).toBe(13);
   });
 });

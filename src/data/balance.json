@@ -3,11 +3,22 @@
   "startReputation": 20,
   "plotCount": 12,
   "suspicion": {
-    "thresholds": [25, 50, 75, 100],
+    "thresholds": [
+      25,
+      50,
+      75,
+      100
+    ],
     "dailyDecayBase": 1,
     "dailyDecayPerReputation": 0.04,
-    "nightSmokeChance": 0.25,
-    "nightSmokeAmount": 4,
-    "unwateredPlotAmount": 0.5
+    "unwateredPlotAmount": 0.5,
+    "digByDayAmount": 0.75
+  },
+  "underworld": {
+    "startMushrooms": 6,
+    "startImps": 2,
+    "mushroomBaseDays": 2,
+    "moodLossWhenStarving": 3,
+    "strikeBelowMood": 15
   }
 }

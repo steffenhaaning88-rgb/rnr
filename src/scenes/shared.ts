@@ -1,9 +1,45 @@
+import Phaser from 'phaser';
 import { Game, newGame } from '../sim/game';
 
 export const SAVE_KEY = 'rnr-save-v1';
+export const TILE = 32;
 
 /** Spilminutter pr. rigtigt sekund ved tasterne 1/2/3. */
 export const SPEEDS = [10, 40, 200];
+
+export type Location = 'surface' | 'underworld';
+
+/**
+ * Det, alle scener deler: simulationen, tidens tilstand og en fælles beskedkanal
+ * til UI-laget (toast og dialog). Ligger i Phasers registry under 'session'.
+ */
+export class Session {
+  readonly events = new Phaser.Events.EventEmitter();
+  paused = false;
+  speed = 0;
+  hint = '';
+  /** Linje med værktøjer/hjælp nederst, sat af den aktive scene. */
+  help = '';
+  dialogOpen = false;
+  location: Location = 'surface';
+
+  constructor(public sim: Game) {
+    sim.events.on('newDay', () => saveGame(sim));
+  }
+
+  toast(text: string, bad = false): void {
+    this.events.emit('toast', text, bad);
+  }
+
+  dialog(name: string, line: string): void {
+    this.dialogOpen = true;
+    this.events.emit('dialog', name, line);
+  }
+}
+
+export function getSession(scene: Phaser.Scene): Session {
+  return scene.registry.get('session') as Session;
+}
 
 export function loadOrNewGame(): Game {
   try {
@@ -23,13 +59,59 @@ export function saveGame(game: Game): void {
   }
 }
 
-/** Det, verdens-scenen fortæller UI-laget hvert frame. */
-export interface UiState {
-  game: Game;
-  hint: string;
-  paused: boolean;
-  speed: number;
-}
-
 export type Dir = 'down' | 'up' | 'left' | 'right';
 export const DIR_ROW: Record<Dir, number> = { down: 0, up: 1, left: 2, right: 3 };
+export const DIR_OFFSET: Record<Dir, [number, number]> = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+
+export type MoveKeys = Record<'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT', Phaser.Input.Keyboard.Key>;
+
+export const FEET = { w: 14, h: 8 };
+
+/**
+ * Flytter spilleren med piletaster/WASD og kollision mod blokerede felter.
+ * Returnerer den nye retning (eller den gamle, hvis spilleren står stille).
+ */
+export function movePlayer(
+  sprite: Phaser.GameObjects.Sprite,
+  keys: MoveKeys,
+  dt: number,
+  speed: number,
+  facing: Dir,
+  blocked: (tx: number, ty: number) => boolean,
+  extraBlock: (x: number, y: number) => boolean = () => false,
+): Dir {
+  let vx = (keys.RIGHT.isDown || keys.D.isDown ? 1 : 0) - (keys.LEFT.isDown || keys.A.isDown ? 1 : 0);
+  let vy = (keys.DOWN.isDown || keys.S.isDown ? 1 : 0) - (keys.UP.isDown || keys.W.isDown ? 1 : 0);
+  if (vx === 0 && vy === 0) {
+    sprite.anims.stop();
+    sprite.setFrame(DIR_ROW[facing] * 3);
+    return facing;
+  }
+  if (vx !== 0 && vy !== 0) {
+    vx *= Math.SQRT1_2;
+    vy *= Math.SQRT1_2;
+  }
+  const dir: Dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up';
+  const hits = (x: number, y: number) => {
+    const x0 = x - FEET.w / 2, x1 = x + FEET.w / 2 - 1, y0 = y - FEET.h, y1 = y - 1;
+    for (const [px, py] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]])
+      if (blocked(Math.floor(px / TILE), Math.floor(py / TILE))) return true;
+    return extraBlock(x, y);
+  };
+  const nx = sprite.x + vx * speed * dt;
+  if (!hits(nx, sprite.y)) sprite.x = nx;
+  const ny = sprite.y + vy * speed * dt;
+  if (!hits(sprite.x, ny)) sprite.y = ny;
+  sprite.anims.play(`player-walk-${dir}`, true);
+  return dir;
+}
+
+/** Feltet foran spillerens fødder. */
+export function facingCell(sprite: Phaser.GameObjects.Sprite, facing: Dir): { tx: number; ty: number } {
+  const [ox, oy] = DIR_OFFSET[facing];
+  return { tx: Math.floor(sprite.x / TILE) + ox, ty: Math.floor((sprite.y - FEET.h / 2) / TILE) + oy };
+}
+
+export function standingCell(sprite: Phaser.GameObjects.Sprite): { tx: number; ty: number } {
+  return { tx: Math.floor(sprite.x / TILE), ty: Math.floor((sprite.y - FEET.h / 2) / TILE) };
+}

@@ -5,6 +5,7 @@ import { ClockState, MINUTES_PER_DAY, Phase, phaseAt } from './clock';
 import { Emitter } from './events';
 import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
+import { newUnderworld, tickUnderworld, UnderworldState, UwContext } from './underworld';
 
 export interface CropDef {
   id: string;
@@ -13,6 +14,8 @@ export interface CropDef {
   seedPrice: number;
   sellPrice: number;
   reputationOnSale: number;
+  suspicionOnSale: number;
+  underground?: boolean;
 }
 
 export const CROPS: Record<string, CropDef> = Object.fromEntries(
@@ -52,6 +55,9 @@ export interface GameState {
   plots: Plot[];
   inventory: Record<string, number>;
   npcs: Record<string, NpcState>;
+  underworld: UnderworldState;
+  /** Engangs-hændelser, fx om spilleren har set kælderen. */
+  flags?: Record<string, boolean>;
 }
 
 export type GameEvents = {
@@ -64,7 +70,7 @@ export type GameEvents = {
 };
 
 export function newGame(seed = 1): GameState {
-  return {
+  const state: GameState = {
     version: 1,
     seed,
     clock: { day: 1, minute: 6 * 60 },
@@ -74,7 +80,10 @@ export function newGame(seed = 1): GameState {
     plots: Array.from({ length: balance.plotCount }, () => ({ cropId: null, daysGrown: 0, watered: false })),
     inventory: {},
     npcs: freshNpcs(),
+    underworld: newUnderworld(new Rng(seed + 1)),
   };
+  state.inventory.mushroom = balance.underworld.startMushrooms;
+  return state;
 }
 
 function freshNpcs(): Record<string, NpcState> {
@@ -85,6 +94,10 @@ function freshNpcs(): Record<string, NpcState> {
 export function migrate(state: GameState): GameState {
   const fresh = newGame(state.seed);
   state.npcs = { ...fresh.npcs, ...(state.npcs ?? {}) };
+  if (!state.underworld) {
+    state.underworld = fresh.underworld;
+    state.inventory.mushroom = (state.inventory.mushroom ?? 0) + (fresh.inventory.mushroom ?? 0);
+  }
   while (state.plots.length < fresh.plots.length) state.plots.push({ cropId: null, daysGrown: 0, watered: false });
   return state;
 }
@@ -96,8 +109,19 @@ export class Game {
   readonly events = new Emitter<GameEvents>();
   private rng: Rng;
 
+  private uwCtx: UwContext;
+
   constructor(public state: GameState = newGame()) {
     this.rng = new Rng(state.seed);
+    this.uwCtx = {
+      rng: this.rng,
+      isDay: () => this.phase === 'day',
+      hour: () => Math.floor(this.state.clock.minute / 60),
+      stock: () => this.state.inventory.mushroom ?? 0,
+      changeStock: (n) => (this.state.inventory.mushroom = (this.state.inventory.mushroom ?? 0) + n),
+      log: (text) => this.events.emit('log', { text }),
+      suspicion: (amount, reason) => this.addSuspicion(amount, reason),
+    };
   }
 
   get phase(): Phase {
@@ -114,6 +138,7 @@ export class Game {
         this.onHour();
         this.events.emit('hour', { ...c });
       }
+      tickUnderworld(this.state.underworld, this.uwCtx, c.minute);
       const phase = phaseAt(c.minute);
       if (phase !== prevPhase) this.events.emit('phase', { phase, clock: { ...c } });
     }
@@ -131,11 +156,6 @@ export class Game {
     const c = this.state.clock;
     const hour = c.minute / 60;
     if (hour === 6) this.dawn();
-    // Midt på natten: aktivitet i underverdenen kan give røg fra udluftningsskakten.
-    // Midlertidig kilde, indtil underverdenen er bygget (trin 3).
-    if (hour === 2 && this.rng.chance(balance.suspicion.nightSmokeChance)) {
-      this.addSuspicion(balance.suspicion.nightSmokeAmount, 'Røg set fra en udluftningsskakt i nat');
-    }
   }
 
   private dawn(): void {
@@ -206,16 +226,19 @@ export class Game {
     return null;
   }
 
-  /** Sælg alt af en afgrøde på torvet. Ærligt landbrug giver omdømme. */
-  sell(cropId: string): string | null {
-    const n = this.state.inventory[cropId] ?? 0;
+  /** Sælg en vare på torvet (behold evt. `keep` stk.). Ærligt landbrug giver omdømme; eksotiske varer giver mistanke. */
+  sell(cropId: string, keep = 0): string | null {
+    const n = Math.max(0, (this.state.inventory[cropId] ?? 0) - keep);
     if (n === 0) return 'Intet at sælge';
     if (this.phase !== 'day') return 'Torvet er lukket';
     const crop = CROPS[cropId];
-    this.state.inventory[cropId] = 0;
+    this.state.inventory[cropId] -= n;
     this.state.gold += n * crop.sellPrice;
     this.state.reputation = clamp(this.state.reputation + n * crop.reputationOnSale);
     this.events.emit('log', { text: `Solgte ${n} × ${crop.name} for ${n * crop.sellPrice} guld` });
+    if (crop.suspicionOnSale > 0) {
+      this.addSuspicion(n * crop.suspicionOnSale, `Solgte ${n} ${crop.name.toLowerCase()} – hvor dyrker man dem egentlig?`);
+    }
     return null;
   }
 

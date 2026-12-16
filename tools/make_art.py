@@ -347,3 +347,185 @@ for name, look in LOOKS.items():
     sheet.save(OUT / f"{name}.png")
 
 print("Skrev", sorted(p.name for p in OUT.iterdir()))
+
+
+# ================= Underverdenen =================
+def rock(seed=41, base="#4a4038", hi="#5c5047", lo="#362e28"):
+    rng = random.Random(seed)
+    img = Image.new("RGBA", (T, T), hexc(base))
+    speckle(img, [hi, lo], 160, rng)
+    d = ImageDraw.Draw(img)
+    for _ in range(3):  # sprækker
+        x, y = rng.randrange(3, 28), rng.randrange(3, 28)
+        d.line([(x, y), (x + rng.randrange(-5, 6), y + rng.randrange(3, 7))], fill=hexc("#241e1a"))
+    for _ in range(4):  # små sten
+        x, y = rng.randrange(2, 27), rng.randrange(2, 27)
+        d.ellipse([x, y, x + 4, y + 3], fill=hexc(hi))
+        d.line([(x + 1, y + 3), (x + 3, y + 3)], fill=hexc(lo))
+    return img
+
+
+def cave_floor():
+    rng = random.Random(42)
+    img = Image.new("RGBA", (T, T), hexc("#2b2420"))
+    speckle(img, ["#352c26", "#231d1a", "#3a3029"], 120, rng)
+    return img
+
+
+def fungus_floor():
+    rng = random.Random(43)
+    img = Image.new("RGBA", (T, T), hexc("#262a24"))
+    speckle(img, ["#33402c", "#3d2f45", "#1d211b", "#4a5a38"], 170, rng)
+    d = ImageDraw.Draw(img)
+    for _ in range(6):  # mos-tuer
+        x, y = rng.randrange(2, 28), rng.randrange(2, 28)
+        d.ellipse([x, y, x + 3, y + 2], fill=hexc("#4f6b3a"))
+    return img
+
+
+def heart():
+    img = cave_floor()
+    d = ImageDraw.Draw(img)
+    d.ellipse([2, 2, 29, 29], fill=hexc("#5a1424", 90))
+    d.rectangle([9, 23, 22, 29], fill=hexc("#3f3a36"))
+    d.line([(9, 23), (22, 23)], fill=hexc("#5c5650"))
+    d.polygon([(16, 3), (24, 12), (16, 23), (8, 12)], fill=hexc("#a3162f"))
+    d.polygon([(16, 3), (24, 12), (16, 12)], fill=hexc("#d6324a"))
+    d.polygon([(16, 6), (20, 12), (16, 17), (12, 12)], fill=hexc("#ff6a7a"))
+    d.point([(14, 8), (15, 7)], fill=hexc("#ffd0d6"))
+    return img
+
+
+def ladder():
+    img = cave_floor()
+    d = ImageDraw.Draw(img)
+    d.rectangle([12, 0, 19, 31], fill=hexc("#a08060", 60))  # lys fra oven
+    for x in (9, 22):
+        d.rectangle([x, 0, x + 2, 31], fill=hexc("#7a5230"))
+    for y in range(3, 31, 6):
+        d.rectangle([9, y, 24, y + 1], fill=hexc("#a87344"))
+    return img
+
+
+def water_vein():
+    img = rock(44)
+    d = ImageDraw.Draw(img)
+    d.ellipse([3, 5, 28, 26], fill=hexc("#1f3a4d"))
+    d.ellipse([6, 8, 25, 23], fill=hexc("#2c5670"))
+    d.line([(10, 13), (16, 13)], fill=hexc("#6fa8c8"))
+    d.line([(14, 18), (21, 18)], fill=hexc("#5a92b3"))
+    d.point([(8, 25), (22, 27)], fill=hexc("#4f8fb3"))
+    return img
+
+
+def mark():
+    img = new()
+    d = ImageDraw.Draw(img)
+    for k in range(-T, T, 8):
+        d.line([(k, T), (k + T, 0)], fill=hexc("#e8c66a", 150), width=2)
+    d.rectangle([0, 0, T - 1, T - 1], outline=hexc("#e8c66a", 230))
+    d.rectangle([12, 12, 19, 19], fill=hexc("#2b2420", 200))  # hakke-ikon
+    d.line([(13, 18), (18, 13)], fill=hexc("#c9a87a"))
+    d.line([(15, 12), (19, 16)], fill=hexc("#cfd2d6"))
+    return img
+
+
+UW_TILES = [("rock", rock()), ("floor", cave_floor()), ("fungus", fungus_floor()), ("heart", heart()),
+            ("ladder", ladder()), ("water", water_vein()), ("bedrock", rock(45, "#2a2420", "#342c27", "#1c1815")),
+            ("mark", mark())]
+sheet = Image.new("RGBA", (T * len(UW_TILES), T))
+for i, (_, im) in enumerate(UW_TILES):
+    sheet.paste(im, (i * T, 0))
+sheet.save(OUT / "uw_tiles.png")
+(OUT / "uw_tiles.txt").write_text("\n".join(f"{i} {n}" for i, (n, _) in enumerate(UW_TILES)))
+
+
+def mushroom(stage):
+    img = new()
+    d = ImageDraw.Draw(img)
+    rng = random.Random(50)
+    if stage == 0:  # sporer
+        for _ in range(9):
+            x, y = rng.randrange(6, 26), rng.randrange(8, 26)
+            img.putpixel((x, y), hexc("#b9d98a"))
+        return img
+    spots = [(10, 22), (20, 20), (15, 14)][: stage]
+    sizes = {1: 3, 2: 5, 3: 7}
+    for k, (x, y) in enumerate(spots):
+        s = sizes[stage] - k
+        d.rectangle([x - 1, y, x + 1, y + s], fill=hexc("#d9d2c0"))
+        cap = "#7d4fb0" if stage < 3 else "#9b6ad6"
+        d.pieslice([x - s, y - s // 2 - 1, x + s, y + s // 2 + 1], 180, 360, fill=hexc(cap))
+        d.point([(x - s // 2, y - 1), (x + s // 3, y - s // 3)], fill=hexc("#e6d8ff"))
+    if stage == 3:  # moden: svag glød
+        glow = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        gd.ellipse([2, 4, 30, 30], fill=(170, 120, 255, 45))
+        img = Image.alpha_composite(glow, img)
+    return img
+
+
+ms = Image.new("RGBA", (T * 4, T))
+for s in range(4):
+    ms.paste(mushroom(s), (s * T, 0))
+ms.save(OUT / "mushrooms.png")
+
+
+def imp(frame):
+    img = new()
+    d = ImageDraw.Draw(img)
+    body, dark, belly = hexc("#b0403a"), hexc("#7a2a28"), hexc("#d77a5c")
+    out = hexc("#1f1712")
+    bob = {0: 0, 1: -1, 2: 0}[frame]
+    d.ellipse([9, 28, 23, 31], fill=(0, 0, 0, 70))
+    la, lb = {0: (0, 0), 1: (-1, 1), 2: (1, -1)}[frame]
+    d.rectangle([12 + la, 24, 14 + la, 29], fill=dark)
+    d.rectangle([18 + lb, 24, 20 + lb, 29], fill=dark)
+    d.line([(21, 22), (26, 20), (27, 16)], fill=dark, width=2)  # hale
+    d.polygon([(27, 14), (29, 17), (25, 17)], fill=dark)
+    d.ellipse([9, 15 + bob, 23, 27 + bob], fill=body, outline=out)
+    d.ellipse([12, 19 + bob, 20, 26 + bob], fill=belly)
+    d.ellipse([7, 5 + bob, 25, 19 + bob], fill=body, outline=out)  # stort hoved
+    d.polygon([(9, 8 + bob), (6, 1 + bob), (12, 6 + bob)], fill=hexc("#e8dcc0"))  # horn
+    d.polygon([(23, 8 + bob), (26, 1 + bob), (20, 6 + bob)], fill=hexc("#e8dcc0"))
+    d.ellipse([10, 9 + bob, 15, 14 + bob], fill=hexc("#f6e86a"))
+    d.ellipse([17, 9 + bob, 22, 14 + bob], fill=hexc("#f6e86a"))
+    d.point([(13, 12 + bob), (20, 12 + bob)], fill=out)
+    d.line([(13, 16 + bob), (19, 16 + bob)], fill=out)
+    d.point([(14, 17 + bob), (18, 17 + bob)], fill=hexc("#ffffff"))  # tænder
+    d.line([(8, 18 + bob), (5, 22 + bob)], fill=body, width=2)  # arme
+    d.line([(24, 18 + bob), (27, 22 + bob)], fill=body, width=2)
+    return img
+
+
+def myconid(frame):
+    img = new()
+    d = ImageDraw.Draw(img)
+    stalk, stalk_d = hexc("#e3d6bd"), hexc("#b8a88b")
+    cap, cap_d = hexc("#b0443a"), hexc("#7f2c26")
+    out = hexc("#2a1f17")
+    sway = {0: 0, 1: -1, 2: 1}[frame]
+    d.ellipse([8, 28, 24, 31], fill=(0, 0, 0, 70))
+    la, lb = {0: (0, 0), 1: (-1, 1), 2: (1, -1)}[frame]
+    d.rectangle([11 + la, 25, 14 + la, 29], fill=stalk_d)
+    d.rectangle([18 + lb, 25, 21 + lb, 29], fill=stalk_d)
+    d.rounded_rectangle([10, 13, 22, 27], radius=4, fill=stalk, outline=out)
+    d.point([(14, 18), (18, 18)], fill=out)  # øjne
+    d.line([(15, 22), (17, 22)], fill=stalk_d)
+    d.line([(9, 17), (6, 22)], fill=stalk_d, width=2)
+    d.line([(23, 17), (26, 22)], fill=stalk_d, width=2)
+    d.pieslice([3 + sway, 2, 29 + sway, 24], 180, 360, fill=cap, outline=out)
+    d.line([(4 + sway, 13), (28 + sway, 13)], fill=cap_d)
+    for x, y in [(9, 7), (17, 5), (23, 9), (13, 10)]:
+        d.ellipse([x + sway, y, x + 2 + sway, y + 2], fill=hexc("#f4efe2"))
+    for k in range(3):  # sporer
+        img.putpixel((6 + k * 9, 1 + (k + frame) % 3), hexc("#d9f2a6", 200))
+    return img
+
+
+for name, fn in [("imp", imp), ("myconid", myconid)]:
+    sh = Image.new("RGBA", (T * 3, T))
+    for f in range(3):
+        sh.paste(fn(f), (f * T, 0))
+    sh.save(OUT / f"{name}.png")
+print("Underverden-grafik skrevet")

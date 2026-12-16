@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
 import { formatTime, Phase } from '../sim/clock';
-import type { SurfaceScene } from './SurfaceScene';
-import { SPEEDS } from './shared';
+import { MONSTERS } from '../sim/underworld';
+import { getSession, Session, SPEEDS } from './shared';
 
 const W = 960, H = 540;
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: '#f3ead7' };
 const PHASE_NAME: Record<Phase, string> = { day: 'Dag', dusk: 'Skumring', night: 'Nat' };
+const TASK_NAME: Record<string, string> = {
+  dig: 'graver', harvest: 'høster', tend: 'passer svampe', eat: 'spiser', wander: 'slentrer',
+};
 
 /** Mørke ud fra klokken: 0 = fuldt dagslys. */
 function darknessAt(minute: number): number {
@@ -17,10 +20,13 @@ function darknessAt(minute: number): number {
   return 0.55 * (6 - h); // 05–06: daggry
 }
 
-/** UI-laget ligger over verden og zoomes ikke. */
+/**
+ * UI-laget ligger over verden og zoomes ikke.
+ * Det driver også tiden, så uret går, uanset om man er på overfladen eller i underverdenen.
+ */
 export class UIScene extends Phaser.Scene {
-  private surface!: SurfaceScene;
-  private bound = false;
+  private session!: Session;
+  private carry = 0;
   private dark!: Phaser.GameObjects.Rectangle;
   private hud!: Phaser.GameObjects.Text;
   private bar!: Phaser.GameObjects.Graphics;
@@ -28,9 +34,14 @@ export class UIScene extends Phaser.Scene {
   private reasons!: Phaser.GameObjects.Text;
   private reasonsBg!: Phaser.GameObjects.Rectangle;
   private hint!: Phaser.GameObjects.Text;
+  private help!: Phaser.GameObjects.Text;
+  private monsterBg!: Phaser.GameObjects.Rectangle;
+  private monsterList!: Phaser.GameObjects.Text;
   private dialog!: Phaser.GameObjects.Container;
   private dialogName!: Phaser.GameObjects.Text;
   private dialogText!: Phaser.GameObjects.Text;
+  private dialogBox!: Phaser.GameObjects.Rectangle;
+  private dialogMore!: Phaser.GameObjects.Text;
   private toastList: Phaser.GameObjects.Text[] = [];
 
   constructor() {
@@ -38,11 +49,12 @@ export class UIScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.surface = this.scene.get('Surface') as SurfaceScene;
+    this.session = getSession(this);
+    const s = this.session;
 
     this.dark = this.add.rectangle(0, 0, W, H, 0x10142e, 0).setOrigin(0);
 
-    this.add.rectangle(12, 12, 330, 58, 0x000000, 0.45).setOrigin(0);
+    this.add.rectangle(12, 12, 360, 58, 0x000000, 0.45).setOrigin(0);
     this.hud = this.add.text(24, 20, '', FONT);
 
     this.add.rectangle(W - 352, 12, 340, 58, 0x000000, 0.45).setOrigin(0);
@@ -50,27 +62,22 @@ export class UIScene extends Phaser.Scene {
     this.bar = this.add.graphics();
 
     this.reasonsBg = this.add.rectangle(W - 352, 76, 340, 150, 0x000000, 0.6).setOrigin(0).setVisible(false);
-    this.reasons = this.add
-      .text(W - 340, 84, '', { ...FONT, fontSize: '13px', wordWrap: { width: 316 } })
-      .setVisible(false);
+    this.reasons = this.add.text(W - 340, 84, '', { ...FONT, fontSize: '13px', wordWrap: { width: 316 } }).setVisible(false);
+
+    this.monsterBg = this.add.rectangle(12, 78, 360, 40, 0x000000, 0.45).setOrigin(0).setVisible(false);
+    this.monsterList = this.add.text(22, 86, '', { ...FONT, fontSize: '13px', lineSpacing: 3 }).setVisible(false);
 
     this.hint = this.add
       .text(W / 2, H - 70, '', { ...FONT, backgroundColor: '#000000aa', padding: { x: 10, y: 5 } })
       .setOrigin(0.5);
-    this.add
-      .text(W / 2, H - 16, 'Piletaster/WASD: gå   E/mellemrum: handling   Tab: mistanke   P: pause   1/2/3: tid   F9: nyt spil', {
-        ...FONT,
-        fontSize: '12px',
-        color: '#cdbfa3',
-      })
-      .setOrigin(0.5);
+    this.help = this.add.text(W / 2, H - 16, '', { ...FONT, fontSize: '12px', color: '#cdbfa3' }).setOrigin(0.5);
 
-    // Dialogboks
     const box = this.add.rectangle(0, 0, 760, 130, 0x1d1612, 0.94).setOrigin(0).setStrokeStyle(3, 0xc9a87a);
+    this.dialogBox = box;
     this.dialogName = this.add.text(20, 12, '', { ...FONT, fontSize: '17px', color: '#e8c66a' });
     this.dialogText = this.add.text(20, 40, '', { ...FONT, wordWrap: { width: 720 }, lineSpacing: 4 });
-    const more = this.add.text(740, 108, 'E ▸', { ...FONT, fontSize: '13px', color: '#cdbfa3' }).setOrigin(1, 0.5);
-    this.dialog = this.add.container(100, H - 190, [box, this.dialogName, this.dialogText, more]).setVisible(false);
+    this.dialogMore = this.add.text(740, 108, 'E ▸', { ...FONT, fontSize: '13px', color: '#cdbfa3' }).setOrigin(1, 0.5);
+    this.dialog = this.add.container(100, H - 190, [box, this.dialogName, this.dialogText, this.dialogMore]).setVisible(false);
 
     const kb = this.input.keyboard!;
     kb.on('keydown-TAB', () => {
@@ -78,39 +85,62 @@ export class UIScene extends Phaser.Scene {
       this.reasons.setVisible(v);
       this.reasonsBg.setVisible(v);
     });
+    kb.on('keydown-P', () => (s.paused = !s.paused));
+    kb.on('keydown-ONE', () => (s.speed = 0));
+    kb.on('keydown-TWO', () => (s.speed = 1));
+    kb.on('keydown-THREE', () => (s.speed = 2));
+    kb.on('keydown-F9', () => {
+      if (confirm('Starte et helt nyt spil? Det gemte spil slettes.')) {
+        localStorage.clear();
+        location.reload();
+      }
+    });
     const close = () => {
       if (!this.dialog.visible) return;
       this.dialog.setVisible(false);
-      // Vent et frame, så samme tastetryk ikke starter en ny handling.
-      this.time.delayedCall(50, () => (this.surface.dialogOpen = false));
+      // Vent et øjeblik, så samme tastetryk ikke starter en ny handling.
+      this.time.delayedCall(50, () => (s.dialogOpen = false));
     };
     kb.on('keydown-E', close);
     kb.on('keydown-SPACE', close);
     kb.on('keydown-ESC', close);
-  }
 
-  private bind(): void {
-    const s = this.surface;
-    s.events.on('toast', (t: string) => this.toast(t, false));
-    s.events.on('dialog', ({ name, line }: { name: string; line: string }) => {
+    s.events.on('toast', (t: string, bad: boolean) => this.toast(t, bad));
+    s.events.on('dialog', (name: string, line: string) => {
       this.dialogName.setText(name);
       this.dialogText.setText(line);
+      // Boksen vokser med teksten og står altid over hjælpelinjen.
+      const h = Math.max(130, this.dialogText.height + 80);
+      this.dialogBox.setSize(760, h);
+      this.dialogMore.setY(h - 22);
+      this.dialog.setY(H - 60 - h);
       this.dialog.setVisible(true);
-      s.dialogOpen = true;
     });
     const ev = s.sim.events;
     ev.on('suspicion', ({ amount, reason }) => {
-      if (amount >= 1) this.toast(`+${amount.toFixed(1)} mistanke: ${reason}`, true);
+      if (amount >= 0.5) this.toast(`+${amount.toFixed(1)} mistanke: ${reason}`, true);
     });
     ev.on('threshold', ({ threshold }) => this.toast(`⚠ Mistanken har passeret ${threshold}!`, true));
     ev.on('log', ({ text }) => this.toast(text, false));
     ev.on('newDay', ({ day }) => this.toast(`Dag ${day} begynder · spillet er gemt`, false));
-    this.bound = true;
   }
 
   private toast(text: string, bad: boolean): void {
+    // Samme besked igen? Tæl op i stedet for at stable dem.
+    const same = this.toastList.find((t) => t.getData('base') === text);
+    if (same) {
+      const n = (same.getData('count') as number) + 1;
+      same.setData('count', n).setText(`${text}  ×${n}`).setAlpha(1);
+      this.tweens.killTweensOf(same);
+      this.fadeToast(same);
+      return;
+    }
     // Højst 4 beskeder ad gangen; den ældste forsvinder først.
-    if (this.toastList.length >= 4) this.toastList.shift()?.destroy();
+    if (this.toastList.length >= 4) {
+      const old = this.toastList.shift()!;
+      this.tweens.killTweensOf(old);
+      old.destroy();
+    }
     const t = this.add
       .text(W / 2, 0, text, {
         ...FONT,
@@ -120,12 +150,17 @@ export class UIScene extends Phaser.Scene {
         padding: { x: 8, y: 4 },
       })
       .setOrigin(0.5);
+    t.setData('base', text).setData('count', 1);
     this.toastList.push(t);
     this.layoutToasts();
+    this.fadeToast(t);
+  }
+
+  private fadeToast(t: Phaser.GameObjects.Text): void {
     this.tweens.add({
       targets: t,
       alpha: 0,
-      delay: 2200,
+      delay: 2600,
       duration: 800,
       onComplete: () => {
         this.toastList = this.toastList.filter((x) => x !== t);
@@ -139,22 +174,29 @@ export class UIScene extends Phaser.Scene {
     this.toastList.forEach((t, i) => t.setY(100 + i * 32));
   }
 
-  update(): void {
-    if (!this.surface?.sim) return;
-    if (!this.bound) this.bind();
-    const ui = this.surface.ui;
-    const g = ui.game;
-    const s = g.state;
+  update(_t: number, dtMs: number): void {
+    const s = this.session;
+    const g = s.sim;
+    if (!s.paused && !s.dialogOpen) {
+      this.carry += (dtMs / 1000) * SPEEDS[s.speed];
+      const whole = Math.floor(this.carry);
+      if (whole > 0) {
+        this.carry -= whole;
+        g.advance(whole);
+      }
+    }
+    const st = g.state;
+    const under = s.location === 'underworld';
 
-    this.dark.setFillStyle(0x10142e, darknessAt(s.clock.minute));
+    this.dark.setFillStyle(0x10142e, under ? 0.2 : darknessAt(st.clock.minute));
 
-    const inv = s.inventory.potato ?? 0;
+    const speed = s.paused ? ' (PAUSE)' : SPEEDS[s.speed] > 10 ? ` ×${SPEEDS[s.speed] / 10}` : '';
     this.hud.setText(
-      `${formatTime(s.clock)} · ${PHASE_NAME[g.phase]}${ui.paused ? ' (PAUSE)' : SPEEDS[ui.speed] > 10 ? ` ×${SPEEDS[ui.speed] / 10}` : ''}\n` +
-        `Guld ${s.gold}  Omdømme ${s.reputation}  Kartofler ${inv}`,
+      `${formatTime(st.clock)} · ${PHASE_NAME[g.phase]}${under ? ' · Kælderen' : ''}${speed}\n` +
+        `Guld ${st.gold}  Omdømme ${st.reputation}  Kartofler ${st.inventory.potato ?? 0}  Svampe ${st.inventory.mushroom ?? 0}`,
     );
 
-    const v = s.suspicion.value;
+    const v = st.suspicion.value;
     this.suspLabel.setText(`Mistanke ${v.toFixed(0)}/100   (Tab: hvorfor?)`);
     const x = W - 340, y = 44, w = 316, h = 14;
     this.bar.clear();
@@ -164,7 +206,7 @@ export class UIScene extends Phaser.Scene {
     for (const t of [25, 50, 75]) this.bar.lineBetween(x + (w * t) / 100, y - 2, x + (w * t) / 100, y + h + 2);
 
     if (this.reasons.visible) {
-      const last = s.suspicion.history.slice(-7).reverse();
+      const last = st.suspicion.history.slice(-7).reverse();
       this.reasons.setText(
         last.length
           ? last.map((c) => `Dag ${c.day}: ${c.amount > 0 ? '+' : ''}${c.amount}  ${c.reason}`).join('\n')
@@ -172,6 +214,26 @@ export class UIScene extends Phaser.Scene {
       );
     }
 
-    this.hint.setText(ui.hint).setVisible(!!ui.hint);
+    // Monsterlisten vises i kælderen.
+    this.monsterBg.setVisible(under);
+    this.monsterList.setVisible(under);
+    if (under) {
+      const lines = st.underworld.monsters.map((m) => {
+        const what = m.striking
+          ? 'STREJKER'
+          : m.task?.stage === 'return'
+            ? 'bærer svamp hjem'
+            : m.task
+              ? TASK_NAME[m.task.type]
+              : 'venter';
+        const hungry = m.hunger >= 90 ? ' (SULTER)' : m.hunger >= 60 ? ' (sulten)' : '';
+        return `${m.name} · ${MONSTERS[m.kind].name} · ${what}\n   sult ${m.hunger}${hungry} · humør ${m.mood}`;
+      });
+      this.monsterList.setText(lines.join('\n'));
+      this.monsterBg.setSize(360, this.monsterList.height + 16);
+    }
+
+    this.hint.setText(s.hint).setVisible(!!s.hint);
+    this.help.setText(s.help);
   }
 }

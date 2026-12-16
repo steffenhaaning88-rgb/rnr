@@ -1,0 +1,8 @@
+0 rock
+1 floor
+2 fungus
+3 heart
+4 ladder
+5 water
+6 bedrock
+7 mark

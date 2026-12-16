@@ -1,0 +1,28 @@
+[
+  {
+    "id": "imp",
+    "name": "Imp",
+    "minutesPerCell": 2,
+    "jobs": ["harvest", "dig"],
+    "diet": "mushroom",
+    "hungerPerHour": 2,
+    "eatAt": 60,
+    "digMinutes": 60,
+    "harvestMinutes": 10,
+    "names": ["Snørkel", "Pip", "Gnav", "Kvæk", "Tudse"]
+  },
+  {
+    "id": "myconid",
+    "name": "Myconid",
+    "minutesPerCell": 5,
+    "jobs": ["tend"],
+    "diet": "mushroom",
+    "hungerPerHour": 1,
+    "eatAt": 60,
+    "tendMinutes": 120,
+    "aura": { "growth": 0.4, "radius": 3 },
+    "prefers": { "humidity": [0.35, 1] },
+    "attractedBy": { "fungusCells": 6, "minHumidity": 0.35 },
+    "names": ["Morkel", "Sporegrethe", "Paddehat"]
+  }
+]

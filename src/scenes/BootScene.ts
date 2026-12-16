@@ -1,19 +1,26 @@
 import Phaser from 'phaser';
+import { loadOrNewGame, Session, TILE } from './shared';
 
-export const TILE = 32;
+export { TILE };
 
-/** Indlæser grafik og starter verdenen + UI-laget. */
+/** Indlæser grafik, opretter den fælles session og starter verdenen + UI-laget. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
   }
 
   preload(): void {
+    const sheet = (key: string, file = key) =>
+      this.load.spritesheet(key, `assets/${file}.png`, { frameWidth: TILE, frameHeight: TILE });
     this.load.image('tiles', 'assets/tiles.png');
-    this.load.spritesheet('tilesheet', 'assets/tiles.png', { frameWidth: TILE, frameHeight: TILE });
-    this.load.spritesheet('crops', 'assets/crops.png', { frameWidth: TILE, frameHeight: TILE });
-    this.load.spritesheet('player', 'assets/player.png', { frameWidth: TILE, frameHeight: TILE });
-    this.load.spritesheet('henrik', 'assets/henrik.png', { frameWidth: TILE, frameHeight: TILE });
+    sheet('tilesheet', 'tiles');
+    sheet('crops');
+    sheet('player');
+    sheet('henrik');
+    sheet('uw_tiles');
+    sheet('mushrooms');
+    sheet('imp');
+    sheet('myconid');
   }
 
   create(): void {
@@ -28,6 +35,15 @@ export class BootScene extends Phaser.Scene {
         });
       });
     }
+    for (const who of ['imp', 'myconid']) {
+      this.anims.create({
+        key: `${who}-walk`,
+        frames: this.anims.generateFrameNumbers(who, { frames: [1, 0, 2, 0] }),
+        frameRate: who === 'imp' ? 10 : 5,
+        repeat: -1,
+      });
+    }
+    this.registry.set('session', new Session(loadOrNewGame()));
     this.scene.start('Surface');
     this.scene.launch('UI');
   }

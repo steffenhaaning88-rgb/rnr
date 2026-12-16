@@ -6,6 +6,18 @@
     "seedPrice": 10,
     "sellPrice": 28,
     "reputationOnSale": 1,
-    "note": "Alibi-afgrøde: kedelig, ærlig og god for omdømmet."
+    "note": "Alibi-afgrøde: kedelig, ærlig og god for omdømmet.",
+    "suspicionOnSale": 0
+  },
+  {
+    "id": "mushroom",
+    "name": "Svampe",
+    "daysToGrow": 0,
+    "seedPrice": 0,
+    "sellPrice": 16,
+    "reputationOnSale": 0,
+    "suspicionOnSale": 0.4,
+    "underground": true,
+    "note": "Dyrket i svampekammeret. Lidt for eksotisk til torvet."
   }
 ]

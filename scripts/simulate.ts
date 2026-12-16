@@ -1,10 +1,11 @@
 /**
  * Kører simulationen uden grafik: npm run sim -- [dage] [seed] [strategi]
  * Strategier: flittig (vander hver dag) | doven (vander hver anden dag)
+ * Spilleren graver også en gang ud til et svampekammer ved vandåren og indretter det.
  * Bruges til at balancere tallene i src/data/*.json.
  */
-import { formatTime } from '../src/sim/clock';
 import { Game, newGame } from '../src/sim/game';
+import { cellAt, fungusStats, idx, MONSTERS, toggleFungus, toggleMark } from '../src/sim/underworld';
 
 const days = Number(process.argv[2] ?? 30);
 const seed = Number(process.argv[3] ?? 1);
@@ -12,15 +13,28 @@ const strategy = process.argv[4] ?? 'flittig';
 
 const game = new Game(newGame(seed));
 game.events.on('threshold', ({ threshold }) => console.log(`  ⚠ Mistanke passerede ${threshold}`));
+game.events.on('log', ({ text }) => {
+  if (!text.startsWith('Solgte')) console.log(`  · ${text}`);
+});
+
+// Gang fra startrummet ud mod vandåren ved (13,9) og et svampekammer på 3×3.
+const uw = game.state.underworld;
+const corridor = [[8, 4], [9, 4], [10, 4], [11, 4], [11, 5], [11, 6]];
+const chamber: number[] = [];
+for (let y = 7; y <= 9; y++) for (let x = 10; x <= 12; x++) chamber.push(idx(x, y));
+for (const [x, y] of corridor) toggleMark(uw, idx(x, y));
+for (const c of chamber) toggleMark(uw, c);
 
 const t0 = performance.now();
 for (let d = 0; d < days; d++) {
   const s = game.state;
-  // Morgenrutine kl. 06:00: høst, sælg, plant, vand.
   s.plots.forEach((_, i) => {
     if (game.isRipe(i)) game.harvest(i);
   });
-  game.advance(4 * 60); // gå på torvet kl. 10
+  // Indret udgravede felter i kammeret som svampegulv.
+  for (const c of chamber) if (cellAt(uw, c) === '.') toggleFungus(uw, c);
+
+  game.advance(4 * 60); // torvet kl. 10
   game.sell('potato');
   s.plots.forEach((p, i) => {
     if (!p.cropId) game.plant(i, 'potato');
@@ -29,10 +43,17 @@ for (let d = 0; d < days; d++) {
 
   const before = s.suspicion.history.length;
   game.advanceToNextMorning();
-  const dayChanges = s.suspicion.history.slice(before);
-  const why = dayChanges.map((h) => `${h.amount > 0 ? '+' : ''}${h.amount} ${h.reason}`).join('; ');
+  const why = s.suspicion.history
+    .slice(before)
+    .map((h) => `${h.amount > 0 ? '+' : ''}${h.amount} ${h.reason}`)
+    .join('; ');
+  const f = fungusStats(uw);
+  const mons = uw.monsters
+    .map((m) => `${m.name}(${MONSTERS[m.kind].name[0]}) sult ${m.hunger} humør ${m.mood}${m.striking ? ' STREJKE' : ''}`)
+    .join(', ');
   console.log(
-    `${formatTime({ ...s.clock, day: s.clock.day - 1 })}  guld ${String(s.gold).padStart(4)}  omdømme ${String(s.reputation).padStart(3)}  mistanke ${s.suspicion.value.toFixed(1).padStart(5)}${why ? '  ← ' + why : ''}`,
+    `Dag ${String(s.clock.day - 1).padStart(2)}  guld ${String(s.gold).padStart(4)}  omd ${String(s.reputation).padStart(3)}  mist ${s.suspicion.value.toFixed(1).padStart(5)}  svampe ${String(s.inventory.mushroom).padStart(3)}  kammer ${f.cells} (fugt ${f.humidity.toFixed(2)})  gravemærker ${uw.marks.length}`,
   );
+  console.log(`         ${mons}${why ? '\n         ← ' + why : ''}`);
 }
 console.log(`\n${days} dage simuleret på ${(performance.now() - t0).toFixed(0)} ms (strategi: ${strategy}, seed ${seed})`);

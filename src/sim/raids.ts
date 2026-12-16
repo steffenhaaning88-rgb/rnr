@@ -245,6 +245,7 @@ export function resolveRaid(raid: RaidState, uw: UnderworldState, ctx: UwContext
       for (const [k, n] of Object.entries(h.loot)) inv[k] = (inv[k] ?? 0) + n;
       ctx.changeGold(h.goldTaken);
       ctx.suspicion(S.released, `En forvirret ${def.name.toLowerCase()} vågnede i skoven`);
+      ctx.stat('released');
       lines.push(`${who} blev båret ud i skoven, mens han sov. Han tror, han for vild. (Catch & Release)`);
     }
   }

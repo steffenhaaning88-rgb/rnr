@@ -22,3 +22,9 @@
 21 sign_goose
 22 window_potions
 23 chimney
+24 stake
+25 lamp
+26 bush
+27 barrel
+28 hay
+29 rock

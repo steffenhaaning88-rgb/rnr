@@ -240,6 +240,71 @@ def chimney_roof():
     return img
 
 
+def stake():
+    # Pæle med snor: jord til salg.
+    img = new()
+    d = ImageDraw.Draw(img)
+    for x, y in [(3, 6), (28, 6), (3, 28), (28, 28)]:
+        d.rectangle([x - 1, y - 6, x + 1, y], fill=hexc("#8a5a33"))
+    d.line([(3, 2), (28, 2)], fill=hexc("#e8dcc0"))
+    d.line([(3, 24), (28, 24)], fill=hexc("#e8dcc0"))
+    d.rectangle([11, 9, 21, 17], fill=hexc("#e8dcc0"), outline=hexc("#6b4a2b"))
+    d.text((13, 7), "$", fill=hexc("#6b4a2b"))
+    return img
+
+
+def lamp():
+    img = cobble()
+    d = ImageDraw.Draw(img)
+    d.ellipse([10, 26, 22, 31], fill=(0, 0, 0, 70))
+    d.rectangle([15, 8, 17, 29], fill=hexc("#2b2b30"))
+    d.rectangle([12, 27, 20, 29], fill=hexc("#2b2b30"))
+    d.rectangle([11, 1, 21, 9], fill=hexc("#3a3a40"))
+    d.rectangle([13, 3, 19, 8], fill=hexc("#ffd27a"))
+    return img
+
+
+def bush():
+    img = grass(61)
+    d = ImageDraw.Draw(img)
+    d.ellipse([4, 22, 28, 30], fill=hexc("#3d6127"))
+    d.ellipse([3, 8, 29, 28], fill=hexc("#356b2b"))
+    d.ellipse([6, 9, 22, 22], fill=hexc("#4a8a38"))
+    for x, y in [(10, 14), (20, 18), (15, 22)]:
+        d.ellipse([x - 1, y - 1, x + 1, y + 1], fill=hexc("#c0392b"))
+    return img
+
+
+def barrel():
+    img = path()
+    d = ImageDraw.Draw(img)
+    d.ellipse([7, 25, 25, 31], fill=(0, 0, 0, 70))
+    d.rounded_rectangle([8, 6, 24, 28], radius=4, fill=hexc("#8a5a33"), outline=hexc("#3a2615"))
+    for y in (10, 23):
+        d.line([(8, y), (24, y)], fill=hexc("#4f5257"), width=2)
+    d.ellipse([8, 4, 24, 10], fill=hexc("#a87344"), outline=hexc("#3a2615"))
+    return img
+
+
+def hay():
+    img = grass(62)
+    d = ImageDraw.Draw(img)
+    d.ellipse([3, 22, 29, 31], fill=hexc("#3d6127"))
+    d.pieslice([3, 6, 29, 40], 180, 360, fill=hexc("#d9b85c"), outline=hexc("#8f7330"))
+    for x in range(6, 28, 4):
+        d.line([(x, 12), (x + 2, 22)], fill=hexc("#b8963f"))
+    return img
+
+
+def stone():
+    img = grass(63)
+    d = ImageDraw.Draw(img)
+    d.ellipse([5, 22, 27, 30], fill=hexc("#3d6127"))
+    d.ellipse([5, 10, 27, 28], fill=hexc("#7f7a74"), outline=hexc("#4a4642"))
+    d.ellipse([9, 12, 19, 19], fill=hexc("#9d9892"))
+    return img
+
+
 TILES = [
     ("grass", grass(1)),
     ("flowers", grass(2, True)),
@@ -265,6 +330,12 @@ TILES = [
     ("sign_goose", sign_wall("goose")),
     ("window_potions", sign_wall("potions")),
     ("chimney", chimney_roof()),
+    ("stake", stake()),
+    ("lamp", lamp()),
+    ("bush", bush()),
+    ("barrel", barrel()),
+    ("hay", hay()),
+    ("rock", stone()),
 ]
 
 sheet = Image.new("RGBA", (T * len(TILES), T))
@@ -276,27 +347,43 @@ sheet.save(OUT / "tiles.png")
 
 # ---------- Afgrøder (gennemsigtig baggrund, lægges oven på marken) ----------
 def crop(stage):
+    """Kartoffelplante: frø → spire → busk → blomstrende busk med knolde."""
     img = new()
     d = ImageDraw.Draw(img)
-    leaf, leaf_hi = hexc("#4f8a35"), hexc("#7bb251")
+    leaf, leaf_d, leaf_hi = hexc("#4f8a35"), hexc("#2f5a22"), hexc("#7bb251")
     if stage == 0:
-        d.ellipse([12, 18, 20, 24], fill=hexc("#5e4127"))
-        d.point([(15, 19), (17, 20)], fill=hexc("#8c653e"))
-    else:
-        size = [0, 4, 7, 10, 11][stage]
-        cx, base = 16, 26
-        d.line([(cx, base), (cx, base - size - 2)], fill=leaf)
-        for k in range(stage + 1):
-            y = base - 2 - k * (size // max(stage, 1))
-            d.ellipse([cx - 2 - size // 2, y - 3, cx, y + 1], fill=leaf)
-            d.ellipse([cx, y - 3, cx + 2 + size // 2, y + 1], fill=leaf)
-            d.point([(cx - size // 3, y - 2), (cx + size // 3, y - 2)], fill=leaf_hi)
-        if stage == 4:
-            for x, y in [(11, 9), (21, 11), (16, 6)]:
-                d.ellipse([x - 1, y - 1, x + 1, y + 1], fill=hexc("#f4efe2"))
-                d.point((x, y), fill=hexc("#f2d14b"))
-            d.ellipse([8, 25, 14, 30], fill=hexc("#c49a5a"))
-            d.ellipse([18, 26, 24, 30], fill=hexc("#b08a4e"))
+        d.ellipse([11, 19, 21, 25], fill=hexc("#5e4127"))
+        d.point([(14, 21), (17, 22), (15, 20)], fill=hexc("#8c653e"))
+        return img
+
+    def leaf_at(x, y, w, h, flip=False):
+        d.ellipse([x, y, x + w, y + h], fill=leaf, outline=leaf_d)
+        d.line([(x + 1, y + h // 2), (x + w - 1, y + h // 2)], fill=leaf_d)
+        d.point((x + (w - 2 if flip else 2), y + 1), fill=leaf_hi)
+
+    base = 27
+    if stage == 1:
+        d.line([(16, base), (16, base - 5)], fill=leaf_d)
+        leaf_at(10, base - 9, 6, 4)
+        leaf_at(16, base - 10, 6, 4, True)
+        return img
+    height = {2: 10, 3: 14, 4: 15}[stage]
+    d.ellipse([7, base - 3, 25, base + 2], fill=(0, 0, 0, 50))
+    for k, dx in enumerate([-5, 0, 5]):
+        top = base - height + abs(dx)
+        d.line([(16, base), (16 + dx, top)], fill=leaf_d)
+        leaf_at(16 + dx - 6, top - 2, 7, 5)
+        leaf_at(16 + dx, top - 1, 7, 5, True)
+        if stage >= 3:
+            leaf_at(16 + dx - 4, top + 4, 6, 4)
+            leaf_at(16 + dx + 1, top + 5, 6, 4, True)
+    if stage == 4:
+        for x, y in [(10, base - height - 1), (21, base - height + 1), (16, base - height - 3)]:
+            for ox, oy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+                img.putpixel((x + ox, y + oy), hexc("#f4efe2"))
+            img.putpixel((x, y), hexc("#f2d14b"))
+        d.ellipse([6, 26, 12, 31], fill=hexc("#c49a5a"), outline=hexc("#8a6a3a"))
+        d.ellipse([20, 27, 26, 31], fill=hexc("#b08a4e"), outline=hexc("#8a6a3a"))
     return img
 
 

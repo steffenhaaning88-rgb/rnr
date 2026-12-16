@@ -4,6 +4,7 @@ import { ClockState, MINUTES_PER_DAY, Phase, phaseAt } from './clock';
 import { Emitter } from './events';
 import { Buyer, CROPS, ITEMS, RECIPE_ORDER, TRAPS } from './items';
 import { maybeScheduleRaid, newRaidState, partyDescription, RaidState, tickRaid } from './raids';
+import { currentGoal, GOALS } from './goals';
 import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
 import {
@@ -57,7 +58,10 @@ export interface GameState {
   gameOver?: boolean;
   /** Engangs-hændelser, fx om spilleren har set kælderen. */
   flags?: Record<string, boolean>;
-  stats: { earned: number };
+  stats: Record<string, number>;
+  goalsDone?: string[];
+  /** Antal jordkøb på rådhuset. */
+  landBought?: number;
 }
 
 export type GameEvents = {
@@ -69,6 +73,7 @@ export type GameEvents = {
   log: { text: string };
   raidReport: { lines: string[] };
   notice: { title: string; text: string };
+  goal: { text: string; reward: number };
   gameOver: { day: number };
 };
 
@@ -89,6 +94,8 @@ export function newGame(seed = 1): GameState {
     raid: newRaidState(),
     seed_choice: 'potato',
     stats: { earned: 0 },
+    goalsDone: [],
+    landBought: 0,
   };
   return state;
 }
@@ -109,6 +116,8 @@ export function migrate(state: GameState): GameState {
   state.raid ??= newRaidState();
   state.seed_choice ??= 'potato';
   state.stats ??= fresh.stats;
+  state.goalsDone ??= [];
+  state.landBought ??= 0;
   while (state.plots.length < fresh.plots.length) state.plots.push(freshPlot());
   return state;
 }
@@ -132,6 +141,7 @@ export class Game {
       changeGold: (n) => (this.state.gold = Math.max(0, this.state.gold + n)),
       log: (text) => this.events.emit('log', { text }),
       suspicion: (amount, reason) => this.addSuspicion(amount, reason),
+      stat: (name, n = 1) => (this.state.stats[name] = (this.state.stats[name] ?? 0) + n),
     };
   }
 
@@ -161,7 +171,44 @@ export class Game {
       }
       const phase = phaseAt(c.minute);
       if (phase !== prevPhase) this.events.emit('phase', { phase, clock: { ...c } });
+      if (c.minute % 10 === 0) this.checkGoals();
     }
+  }
+
+  /** Er det aktuelle mål klaret? Så giv belønningen og gå videre til det næste. */
+  checkGoals(): void {
+    const s = this.state;
+    for (let guard = 0; guard < GOALS.length; guard++) {
+      const g = currentGoal(s);
+      if (!g || !g.done(s)) return;
+      s.goalsDone = [...(s.goalsDone ?? []), g.id];
+      s.gold += g.reward;
+      this.events.emit('goal', { text: g.text, reward: g.reward });
+    }
+  }
+
+  isPlotLocked(i: number): boolean {
+    const L = balance.land;
+    return i >= L.startPlots + (this.state.landBought ?? 0) * L.plotsPerPurchase;
+  }
+
+  landPrice(): number | null {
+    return balance.land.prices[this.state.landBought ?? 0] ?? null;
+  }
+
+  /** Køb mere jord på rådhuset. */
+  buyLand(): string | null {
+    const L = balance.land;
+    const h = this.state.clock.minute / 60;
+    if (h < L.openFrom || h >= L.openTo) return `Rådhuset har åbent kl. ${L.openFrom}–${L.openTo}`;
+    const price = this.landPrice();
+    if (price === null) return 'Der er ikke mere jord til salg';
+    if (this.state.gold < price) return `Jorden koster ${price} guld`;
+    this.state.gold -= price;
+    this.state.landBought = (this.state.landBought ?? 0) + 1;
+    this.events.emit('log', { text: `Du har købt ${L.plotsPerPurchase} marker mere for ${price} guld` });
+    this.checkGoals();
+    return null;
   }
 
   /** Angrebsnatten tilhører den dag, der begyndte kl. 06 (kl. 23 dag 5 = "dag 5"). */
@@ -286,6 +333,7 @@ export class Game {
     const p = this.state.plots[plotIndex];
     const crop = CROPS[cropId];
     if (!p || !crop) return 'Ukendt mark eller afgrøde';
+    if (this.isPlotLocked(plotIndex)) return 'Den jord er ikke din endnu – køb den på rådhuset';
     if (this.phase !== 'day') return 'Man planter ikke i mørke – det ser mistænkeligt ud';
     if (p.cropId) return 'Marken er allerede tilsået';
     const price = this.seedPrice(cropId);
@@ -340,6 +388,7 @@ export class Game {
     const earned = n * item.price;
     this.state.gold += earned;
     this.state.stats.earned += earned;
+    if (item.buyer === 'freja') this.state.stats.soldFreja = (this.state.stats.soldFreja ?? 0) + n;
     this.state.reputation = clamp(this.state.reputation + n * item.reputation);
     this.events.emit('log', { text: `Solgte ${n} × ${item.name} for ${earned} guld` });
     if (item.suspicion > 0) {

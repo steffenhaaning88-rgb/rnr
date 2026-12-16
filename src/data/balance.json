@@ -1,7 +1,7 @@
 {
   "startGold": 60,
   "startReputation": 20,
-  "plotCount": 12,
+  "plotCount": 20,
   "suspicion": {
     "thresholds": [
       25,
@@ -64,5 +64,15 @@
     "foundSuspicion": 12,
     "cleanSuspicion": -15,
     "cleanReputation": 3
+  },
+  "land": {
+    "startPlots": 12,
+    "plotsPerPurchase": 4,
+    "prices": [
+      150,
+      300
+    ],
+    "openFrom": 9,
+    "openTo": 16
   }
 }

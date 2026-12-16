@@ -22,6 +22,8 @@ export class Session {
   help = '';
   dialogOpen = false;
   location: Location = 'surface';
+  /** Lyskilder i skærmkoordinater, som UI-laget tegner oven på mørket. */
+  lights: Array<{ x: number; y: number; r: number; color: number; a: number }> = [];
 
   constructor(public sim: Game) {
     sim.events.on('newDay', () => saveGame(sim));

@@ -129,6 +129,7 @@ export interface UwContext {
   changeGold: (n: number) => void;
   log: (text: string) => void;
   suspicion: (amount: number, reason: string) => void;
+  stat: (name: string, n?: number) => void;
 }
 
 export const idx = (x: number, y: number) => y * UW_W + x;
@@ -474,6 +475,7 @@ function finishTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
       uw.marks = uw.marks.filter((i) => i !== t.target);
       if (crystal) {
         inv.crystal = (inv.crystal ?? 0) + 2;
+        ctx.stat('crystals', 2);
         ctx.log(`${m.name} fandt 2 krystaller`);
       }
       if (ctx.isDay()) ctx.suspicion(balance.suspicion.digByDayAmount, 'Rystelser fra jorden ved højlys dag');
@@ -543,6 +545,7 @@ function workBench(uw: UnderworldState, m: Monster, ctx: UwContext): void {
     out = `${r.output}_${q}`;
   }
   inv[out] = (inv[out] ?? 0) + r.count;
+  if (r.quality) ctx.stat('elixirs', r.count);
   b.paid = false;
   b.progress = 0;
   m.task = null;

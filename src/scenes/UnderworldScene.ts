@@ -207,7 +207,7 @@ export class UnderworldScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const s = this.session;
     const dt = dtMs / 1000;
-    s.help = `G grav · K svamp · B kolbe · T/V fælder · X fjern · M fugt · E ved kolbe/hjerte/stige   ·   Værktøj: ${TOOL_NAME[this.tool]}`;
+    s.help = `G grav · K svamp · B kolbe · T/V fælder · X fjern · M fugt · H hjælp   ·   Værktøj: ${TOOL_NAME[this.tool]}`;
 
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(this.player, this.keys, dt, PLAYER_SPEED, this.facing, (tx, ty) => {
@@ -219,6 +219,13 @@ export class UnderworldScene extends Phaser.Scene {
 
     this.drawCells();
     this.drawActors(dt);
+    const cam = this.cameras.main;
+    const toScreen = (x: number, y: number) => ({ x: (x - cam.worldView.x) * cam.zoom, y: (y - cam.worldView.y) * cam.zoom });
+    s.lights = [{ ...toScreen(this.player.x, this.player.y - 14), r: 160, color: 0xffd9a0, a: 0.22 }];
+    for (const b of this.uw.benches) {
+      const p = xy(b.cell);
+      if (b.paid) s.lights.push({ ...toScreen(cx(p.x) + 6, p.y * TILE + 16), r: 70, color: 0xff9a3c, a: 0.4 });
+    }
     const near = this.nearThing();
     this.updateHover(near);
 

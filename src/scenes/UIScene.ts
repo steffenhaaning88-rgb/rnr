@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { isMuted, sfx, toggleMute } from '../audio';
 import { formatTime, Phase } from '../sim/clock';
 import { CROPS } from '../sim/items';
+import { currentGoal } from '../sim/goals';
 import { partyDescription } from '../sim/raids';
 import { MONSTERS } from '../sim/underworld';
 import { getSession, Session, SPEEDS } from './shared';
@@ -36,6 +37,8 @@ export class UIScene extends Phaser.Scene {
   private session!: Session;
   private carry = 0;
   private hudBg!: Phaser.GameObjects.Rectangle;
+  private goalBg!: Phaser.GameObjects.Rectangle;
+  private goalText!: Phaser.GameObjects.Text;
   private raidWarn!: Phaser.GameObjects.Text;
   private dark!: Phaser.GameObjects.Rectangle;
   private hud!: Phaser.GameObjects.Text;
@@ -53,6 +56,8 @@ export class UIScene extends Phaser.Scene {
   private dialogBox!: Phaser.GameObjects.Rectangle;
   private dialogMore!: Phaser.GameObjects.Text;
   private toastList: Phaser.GameObjects.Text[] = [];
+  private lightPool: Phaser.GameObjects.Image[] = [];
+  private helpBox!: Phaser.GameObjects.Container;
   private dialogQueue: Array<[string, string]> = [];
   private gameOver!: Phaser.GameObjects.Container;
 
@@ -65,6 +70,9 @@ export class UIScene extends Phaser.Scene {
     const s = this.session;
 
     this.dark = this.add.rectangle(0, 0, W, H, 0x10142e, 0).setOrigin(0);
+    for (let i = 0; i < 40; i++) {
+      this.lightPool.push(this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false));
+    }
 
     this.hudBg = this.add.rectangle(12, 12, 400, 58, 0x000000, 0.45).setOrigin(0);
     this.hud = this.add.text(24, 20, '', { ...FONT, wordWrap: { width: 380 } });
@@ -76,6 +84,8 @@ export class UIScene extends Phaser.Scene {
     this.suspLabel = this.add.text(W - 340, 18, '', { ...FONT, fontSize: '14px' });
     this.bar = this.add.graphics();
 
+    this.goalBg = this.add.rectangle(W - 352, 76, 340, 40, 0x1d2a14, 0.75).setOrigin(0);
+    this.goalText = this.add.text(W - 342, 82, '', { ...FONT, fontSize: '12px', color: '#d8f0b0', wordWrap: { width: 320 }, lineSpacing: 2 });
     this.reasonsBg = this.add.rectangle(W - 352, 76, 340, 150, 0x000000, 0.6).setOrigin(0).setVisible(false);
     this.reasons = this.add.text(W - 340, 84, '', { ...FONT, fontSize: '13px', wordWrap: { width: 316 } }).setVisible(false);
 
@@ -104,6 +114,7 @@ export class UIScene extends Phaser.Scene {
     kb.on('keydown-ONE', () => (s.speed = 0));
     kb.on('keydown-TWO', () => (s.speed = 1));
     kb.on('keydown-THREE', () => (s.speed = 2));
+    kb.on('keydown-H', () => this.helpBox.setVisible(!this.helpBox.visible));
     kb.on('keydown-N', () => this.toast(toggleMute() ? 'Lyd slået fra' : 'Lyd slået til', false));
     kb.on('keydown-ENTER', () => {
       if (this.gameOver.visible) {
@@ -159,6 +170,37 @@ export class UIScene extends Phaser.Scene {
       else if (text.includes('bevidstløs')) sfx('thump');
     });
     ev.on('threshold', () => sfx('fail'));
+    ev.on('goal', ({ text, reward }) => {
+      sfx('coin');
+      this.toast(`✔ Mål klaret: ${text}${reward ? ` (+${reward} guld)` : ''}`, false);
+    });
+
+    // Hjælp (H)
+    const hb = this.add.rectangle(0, 0, 720, 420, 0x1d1612, 0.96).setOrigin(0).setStrokeStyle(3, 0xc9a87a);
+    const ht = this.add.text(
+      24,
+      18,
+      [
+        'HJÆLP  (H lukker)',
+        '',
+        'OVERALT   WASD/pile: gå · E/mellemrum: handling · Tab: hvorfor mistanke?',
+        '          P: pause · 1/2/3: tidshastighed · N: lyd til/fra',
+        '',
+        'GÅRDEN    E på marker: plant → vand → (gød med kompost) → høst · Q: skift frø',
+        '          Salgsboden på torvet: kartofler, græskar, svampe',
+        '          Rådhuset: køb mere jord · Freja (apotek): eliksirer, søvnsvampe',
+        '          Torben (smedje): krystaller, heltevåben · Astrid (kro): rygter om angreb',
+        '          F ved Henrik: giv et græskar · F ved Astrid: køb et falsk rygte',
+        '',
+        'KÆLDEREN  G: grav · K: svampekammer · B: destillerkolbe · T: spore-mine',
+        '          V: slyngplante · X: fjern · M: fugt · E ved hjertet: ny imp',
+        '',
+        'MISTANKE  25: dyrere frø · 50: inspektion · 75: paladiner · 100: tabt',
+        '          Grav om natten. Sælg eksotiske varer med måde. Snak med folk.',
+      ].join('\n'),
+      { ...FONT, fontSize: '14px', lineSpacing: 5 },
+    );
+    this.helpBox = this.add.container(120, 50, [hb, ht]).setVisible(false).setDepth(9000);
 
     // Spil slut-skærm
     const veil = this.add.rectangle(0, 0, W, H, 0x1a0606, 0.88).setOrigin(0);
@@ -244,7 +286,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private layoutToasts(): void {
-    this.toastList.forEach((t, i) => t.setY(100 + i * 32));
+    this.toastList.forEach((t, i) => t.setY(150 + i * 32));
   }
 
   update(_t: number, dtMs: number): void {
@@ -262,6 +304,14 @@ export class UIScene extends Phaser.Scene {
     const under = s.location === 'underworld';
 
     this.dark.setFillStyle(0x10142e, under ? 0.2 : darknessAt(st.clock.minute));
+    this.lightPool.forEach((img, i) => {
+      const l = s.lights[i];
+      if (!l) {
+        img.setVisible(false);
+        return;
+      }
+      img.setVisible(true).setPosition(l.x, l.y).setDisplaySize(l.r * 2, l.r * 2).setTint(l.color).setAlpha(l.a);
+    });
 
     const speed = (s.paused ? ' (PAUSE)' : SPEEDS[s.speed] > 10 ? ` ×${SPEEDS[s.speed] / 10}` : '') + (isMuted() ? ' [lyd fra]' : '');
     const goods = Object.entries(st.inventory)
@@ -320,6 +370,15 @@ export class UIScene extends Phaser.Scene {
       this.monsterList.setText(lines.join('\n'));
       this.monsterBg.setPosition(12, belowHud).setSize(460, this.monsterList.height + 16);
       this.monsterList.setPosition(22, this.monsterBg.y + 8);
+    }
+
+    const goal = currentGoal(st);
+    const showGoal = !!goal && !this.reasons.visible;
+    this.goalBg.setVisible(showGoal);
+    this.goalText.setVisible(showGoal);
+    if (goal) {
+      this.goalText.setText(`Mål: ${goal.text}\n${goal.hint}`);
+      this.goalBg.setSize(340, this.goalText.height + 12);
     }
 
     this.hint.setText(s.hint).setVisible(!!s.hint);

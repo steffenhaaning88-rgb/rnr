@@ -44,6 +44,16 @@ export class BootScene extends Phaser.Scene {
         repeat: -1,
       });
     }
+    // Blødt lys-gradient til lygter og vinduer om natten.
+    const c = this.textures.createCanvas('glow', 128, 128)!;
+    const ctx = c.getContext();
+    const grd = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, 128, 128);
+    c.refresh();
     this.scene.start('Title');
   }
 }

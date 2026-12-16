@@ -83,3 +83,28 @@ describe('produktion', () => {
     poor.state.underworld.monsters.forEach((m, i) => expect(m.mood).toBeLessThan(rich[i]));
   });
 });
+
+describe('mål og jord', () => {
+  it('første mål klares ved at plante og giver belønning', () => {
+    const g = new Game(newGame());
+    const goals: string[] = [];
+    g.events.on('goal', (e) => goals.push(e.text));
+    g.plant(0, 'potato');
+    g.advance(10);
+    expect(goals).toContain('Plant kartofler');
+    expect(g.state.goalsDone).toContain('plant');
+  });
+
+  it('jord kan købes på rådhuset og låser 4 marker op', () => {
+    const g = new Game(newGame());
+    expect(g.isPlotLocked(12)).toBe(true);
+    expect(g.plant(12, 'potato')).not.toBeNull();
+    g.state.gold = 500;
+    expect(g.buyLand()).not.toBeNull(); // rådhuset åbner kl. 9
+    g.advance(4 * 60);
+    expect(g.buyLand()).toBeNull();
+    expect(g.isPlotLocked(12)).toBe(false);
+    expect(g.isPlotLocked(16)).toBe(true);
+    expect(g.state.gold).toBe(350);
+  });
+});

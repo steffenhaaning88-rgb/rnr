@@ -44,9 +44,11 @@ export class SurfaceScene extends Phaser.Scene {
   private plotBase: Phaser.GameObjects.Image[] = [];
   private plotCrop: Phaser.GameObjects.Image[] = [];
   private plotFert: Phaser.GameObjects.Rectangle[] = [];
+  private plotStake: Phaser.GameObjects.Image[] = [];
   private marker!: Phaser.GameObjects.Rectangle;
   private keys!: MoveKeys;
   private windows: Phaser.GameObjects.Rectangle[] = [];
+  private lamps: Array<{ x: number; y: number }> = [];
   /** Sat af tastetryk, så korte tryk mellem to frames ikke går tabt. */
   private want: 'E' | 'F' | null = null;
 
@@ -68,6 +70,7 @@ export class SurfaceScene extends Phaser.Scene {
     // Vinduer, der lyser om aftenen.
     SURFACE_MAP.forEach((row, ty) =>
       [...row].forEach((ch, tx) => {
+        if (ch === 'l') this.lamps.push({ x: tx * TILE + 16, y: ty * TILE + 6 });
         if (ch === 'W') {
           this.windows.push(
             this.add.rectangle(tx * TILE + 12, ty * TILE + 10, 8, 8, 0xffd27a, 0).setOrigin(0).setDepth(-4).setBlendMode(Phaser.BlendModes.ADD),
@@ -78,6 +81,7 @@ export class SurfaceScene extends Phaser.Scene {
 
     PLOT_CELLS.forEach(({ tx, ty }) => {
       this.plotBase.push(this.add.image(tx * TILE, ty * TILE, 'tilesheet', 3).setOrigin(0).setDepth(-5));
+      this.plotStake.push(this.add.image(tx * TILE, ty * TILE, 'tilesheet', 24).setOrigin(0).setDepth(-4).setVisible(false));
       this.plotFert.push(this.add.rectangle(tx * TILE + 2, ty * TILE + 2, 6, 6, 0x9b6ad6).setOrigin(0).setDepth(-4).setVisible(false));
       this.plotCrop.push(this.add.image(tx * TILE, ty * TILE, 'crops', 0).setOrigin(0).setDepth(ty * TILE + TILE - 4));
     });
@@ -123,7 +127,7 @@ export class SurfaceScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const dt = dtMs / 1000;
     const s = this.session;
-    s.help = 'WASD: gå   E: handling   F: gave/særlig handling   Q: skift frø   Tab: mistanke   P: pause   1/2/3: tid   N: lyd';
+    s.help = 'WASD: gå   E: handling   F: gave/særlig handling   Q: skift frø   Tab: mistanke   P: pause   1/2/3: tid   H: hjælp';
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(
         this.player, this.keys, dt, PLAYER_SPEED, this.facing,
@@ -148,6 +152,15 @@ export class SurfaceScene extends Phaser.Scene {
     const h = this.sim.state.clock.minute / 60;
     const lit = h >= 18 || h < 6 ? 0.85 : h >= 17 ? (h - 17) * 0.85 : 0;
     for (const w of this.windows) w.setFillStyle(0xffd27a, lit);
+    // Lys oven på mørket: lygter, oplyste vinduer og en lanterne om spilleren.
+    const cam = this.cameras.main;
+    const toScreen = (x: number, y: number) => ({ x: (x - cam.worldView.x) * cam.zoom, y: (y - cam.worldView.y) * cam.zoom });
+    s.lights = [];
+    if (lit > 0) {
+      for (const l of this.lamps) s.lights.push({ ...toScreen(l.x, l.y), r: 150, color: 0xffc070, a: lit * 0.55 });
+      for (const w of this.windows) s.lights.push({ ...toScreen(w.x + 4, w.y + 4), r: 50, color: 0xffb050, a: lit * 0.35 });
+      s.lights.push({ ...toScreen(this.player.x, this.player.y - 14), r: 120, color: 0xffe0a0, a: lit * 0.3 });
+    }
     this.player.setDepth(this.player.y);
     for (const n of this.npcs) n.sprite.setDepth(n.sprite.y);
   }
@@ -243,6 +256,10 @@ export class SurfaceScene extends Phaser.Scene {
       case 'plot': {
         const i = plotIndexAt(cell.tx, cell.ty);
         const p = g.state.plots[i];
+        if (g.isPlotLocked(i)) {
+          const price = g.landPrice();
+          return price ? `Jord til salg – køb den på rådhuset (${price} guld)` : '';
+        }
         if (!p.cropId) {
           const c = CROPS[g.state.seed_choice];
           return `E: Plant ${c.name.toLowerCase()} (${g.seedPrice(c.id)} guld)   Q: skift frø`;
@@ -262,8 +279,10 @@ export class SurfaceScene extends Phaser.Scene {
         return 'E: Gå i seng';
       case 'hatch':
         return 'E: Gå ned i kælderen';
-      case 'townhall':
-        return 'E: Rådhuset';
+      case 'townhall': {
+        const price = g.landPrice();
+        return price ? `E: Køb 4 marker mere på rådhuset (${price} guld)` : 'Rådhuset';
+      }
       case 'well':
         return 'E: Kig i brønden';
       default:
@@ -298,6 +317,7 @@ export class SurfaceScene extends Phaser.Scene {
       case 'plot': {
         const i = plotIndexAt(t.cell!.tx, t.cell!.ty);
         const p = g.state.plots[i];
+        if (g.isPlotLocked(i)) return;
         let err: string | null;
         let ok: Parameters<typeof sfx>[0] = 'click';
         if (!p.cropId) [err, ok] = [g.plant(i), 'plant'];
@@ -335,9 +355,14 @@ export class SurfaceScene extends Phaser.Scene {
           else this.scene.run('Underworld');
         });
         return;
-      case 'townhall':
-        s.toast('Rådhuset er lukket. Skatten må vente.');
+      case 'townhall': {
+        const err = g.landPrice() === null ? 'Rådhuset har ikke mere jord at sælge' : g.buyLand();
+        if (err) {
+          s.toast(err);
+          sfx('fail');
+        } else sfx('coin');
         return;
+      }
       case 'well':
         s.toast('Du kigger ned i brønden. Brønden kigger tilbage.');
         return;
@@ -353,7 +378,9 @@ export class SurfaceScene extends Phaser.Scene {
     const g = this.sim;
     g.state.plots.forEach((p, i) => {
       if (!this.plotBase[i]) return;
-      this.plotBase[i].setFrame(!p.cropId ? 3 : p.watered ? 5 : 4);
+      const locked = g.isPlotLocked(i);
+      this.plotBase[i].setVisible(!locked).setFrame(!p.cropId ? 3 : p.watered ? 5 : 4);
+      this.plotStake[i].setVisible(locked);
       this.plotFert[i].setVisible(!!p.fertilized);
       if (!p.cropId) {
         this.plotCrop[i].setVisible(false);

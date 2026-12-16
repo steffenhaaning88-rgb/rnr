@@ -8,23 +8,23 @@ export const SURFACE_MAP = [
   'T..RRRRRR......gggggg......rrrrrrrpppppT',
   'T..RRRRRR....T.gggggg...T..rrrrrrrpppppT',
   'T..WWDWWW.H....WWqWGW......WWWdWWWWwqWWT',
-  'T....=...........=......CCCCCCCCCCCCC..T',
-  'T....=..------...=......CCCCCCCCCCCCC..T',
-  'T....=...PPPP....=....,.CCCCCCCCCCCCC..T',
+  'T....=...........=...oo.CCCCCCCCCCCCC..T',
+  'T.h..=..------...=......ClCCCCCCCCClC..T',
+  'T.h..=.h.PPPP....=....,.CCCCCCCCCCCCC..T',
   'T....=...PPPP....=......CCCCCCCCCCCCC..T',
-  'T.T..=...PPPP.,..=......CCCCSSCCCCCCC..T',
+  'T.T..=...PPPP.,..=.b....CCCCSSCCCCCCC..T',
   'T....=...........=,.....CCCCCCCCCCCCC..T',
   'T....===================CCCCCCCCCCCCC..T',
   'T....===================CCCCCCCCCOCCC..T',
-  'T.T.....................CCCCCCCCCCCCC..T',
-  'T........T,.......sssxs.CCCCCCCCCCCCC..T',
+  'T.T......YYYY...........CCCCCCCCCCCCC..T',
+  'T.....b..YYYY.....sssxs.ClCCCCCCCCClC..T',
   'T..~~~~~......T...sssss.CCCCCCCCCCCCC..T',
   'T..~~~~~..........WWqWW................T',
-  'T..~~~~~....,.........n................T',
+  'T..~~~~~....,b........n.............z..T',
   'T..~~~~~........T...........,.....,..T.T',
-  'T....................,...T.....T.......T',
-  'T..........T........,..................T',
-  'T......,...........................T...T',
+  'T....................,...T.....T.b.....T',
+  'T...z......T........,..b...............T',
+  'T......,..........z........z.......T...T',
   'T......................................T',
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
 ];
@@ -40,12 +40,14 @@ interface Legend {
 
 // tiles.txt: 0 grass, 1 flowers, 2 path, 3 soil, 4 tilled, 5 wet, 6 water, 7 tree, 8 roof,
 // 9 roof_town, 10 wall, 11 door, 12 cobble, 13 stall, 14 hatch, 15 fence, 16 well, 17 roof_kro,
-// 18 roof_apotek, 19 roof_smedje, 20 anvil, 21 sign_goose, 22 window_potions
+// 18 roof_apotek, 19 roof_smedje, 20 anvil, 21 sign_goose, 22 window_potions, 23 chimney, 24 stake,
+// 25 lamp, 26 bush, 27 barrel, 28 hay, 29 rock
 export const LEGEND: Record<string, Legend> = {
   '.': { tile: 0, blocked: false, interact: null },
   ',': { tile: 1, blocked: false, interact: null },
   '=': { tile: 2, blocked: false, interact: null },
   P: { tile: 3, blocked: false, interact: 'plot' },
+  Y: { tile: 0, blocked: false, interact: 'plot' }, // jord, der kan købes på rådhuset
   '~': { tile: 6, blocked: true, interact: null },
   T: { tile: 7, blocked: true, interact: null },
   R: { tile: 8, blocked: true, interact: null },
@@ -66,6 +68,11 @@ export const LEGEND: Record<string, Legend> = {
   w: { tile: 22, blocked: true, interact: null },
   q: { tile: 11, blocked: true, interact: 'closed' },
   x: { tile: 23, blocked: true, interact: null },
+  l: { tile: 25, blocked: true, interact: null }, // gadelygte
+  b: { tile: 26, blocked: true, interact: null },
+  o: { tile: 27, blocked: true, interact: null },
+  h: { tile: 28, blocked: true, interact: null },
+  z: { tile: 29, blocked: true, interact: null },
 };
 
 export const MAP_W = SURFACE_MAP[0].length;
@@ -78,7 +85,7 @@ export function cellAt(tx: number, ty: number): Legend {
 
 /** Markernes feltpositioner i læserækkefølge – indeks svarer til state.plots. */
 export const PLOT_CELLS: Array<{ tx: number; ty: number }> = SURFACE_MAP.flatMap((row, ty) =>
-  [...row].flatMap((ch, tx) => (ch === 'P' ? [{ tx, ty }] : [])),
+  [...row].flatMap((ch, tx) => (ch === 'P' || ch === 'Y' ? [{ tx, ty }] : [])),
 );
 
 export function plotIndexAt(tx: number, ty: number): number {

@@ -13,7 +13,12 @@ const LADDER = { tx: 3, ty: 2 };
 
 // uw_tiles.txt: 0 rock, 1 floor, 2 fungus, 3 heart, 4 ladder, 5 water, 6 bedrock, 7 mark, 8 crystal, 9 bench,
 // 10 trap_spore, 11 trap_vine
-const FRAME: Record<Cell, number> = { '#': 0, '.': 1, f: 2, H: 3, L: 4, '~': 5, B: 6, c: 8, k: 9 };
+// Den flade bund under hver celle. Klipper, hjertet og kolber tegnes ovenpå som høje sprites (2,5D).
+const FRAME: Record<Cell, number> = { '#': 1, '.': 1, f: 2, H: 1, L: 4, '~': 1, B: 1, c: 1, k: 1 };
+/** Klippetyper med højde: rækken i uw_blocks.png. */
+const BLOCK_ROW: Partial<Record<Cell, number>> = { '#': 0, c: 1, B: 2, '~': 3 };
+const LIFT = 12; // så mange pixels hæver klippernes top sig over gulvet
+const isSolid = (c: string | undefined) => c === undefined || c === '#' || c === 'c' || c === 'B' || c === '~';
 const CELL_NAME: Record<Cell, string> = {
   '#': 'Klippe', '.': 'Gulv', f: 'Svampegulv', H: 'Dungeon-hjertet', L: 'Stigen', '~': 'Vandåre', B: 'Grundfjeld',
   c: 'Krystalåre', k: 'Destillerkolbe',
@@ -44,7 +49,9 @@ export class UnderworldScene extends Phaser.Scene {
   private marks: Phaser.GameObjects.Image[] = [];
   private shrooms: Phaser.GameObjects.Image[] = [];
   private trapImgs: Phaser.GameObjects.Image[] = [];
-  private faces: Phaser.GameObjects.Image[] = [];
+  private blocks: Phaser.GameObjects.Image[] = [];
+  private heartSprite!: Phaser.GameObjects.Image;
+  private benchSprites = new Map<number, Phaser.GameObjects.Image>();
   private shadows: Phaser.GameObjects.Image[] = [];
   private benchLabels = new Map<number, Phaser.GameObjects.Text>();
   private lastCells = '';
@@ -78,15 +85,17 @@ export class UnderworldScene extends Phaser.Scene {
     for (let i = 0; i < UW_W * UW_H; i++) {
       const { x, y } = xy(i);
       this.tiles.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 0).setOrigin(0).setDepth(-10));
-      this.faces.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 12).setOrigin(0).setDepth(-9.5).setVisible(false));
+      this.blocks.push(this.add.image(x * TILE, y * TILE + TILE, 'uw_blocks', 0).setOrigin(0, 1).setDepth(y * TILE + TILE).setVisible(false));
       this.shadows.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 13).setOrigin(0).setDepth(-9.4).setVisible(false));
       this.trapImgs.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 10).setOrigin(0).setDepth(-8).setVisible(false));
       this.shrooms.push(this.add.image(x * TILE, y * TILE, 'mushrooms', 0).setOrigin(0).setDepth(y * TILE + 20).setVisible(false));
-      this.marks.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 7).setOrigin(0).setDepth(8000).setVisible(false));
+      this.marks.push(this.add.image(x * TILE, y * TILE - LIFT, 'uw_tiles', 7).setOrigin(0).setDepth(y * TILE + TILE + 0.5).setVisible(false));
     }
     const heart = xy(heartCell(this.uw));
+    this.heartSprite = this.add.image(cx(heart.x), heart.y * TILE + TILE, 'uw_heart').setOrigin(0.5, 1).setDepth(heart.y * TILE + TILE - 1);
+    this.tweens.add({ targets: this.heartSprite, y: this.heartSprite.y - 1, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.heartGlow = this.add
-      .circle(cx(heart.x), heart.y * TILE + 14, 26, 0xff3355, 0.14)
+      .circle(cx(heart.x), heart.y * TILE + 4, 26, 0xff3355, 0.14)
       .setDepth(-9)
       .setBlendMode(Phaser.BlendModes.ADD);
     this.tweens.add({ targets: this.heartGlow, scale: 1.25, alpha: 0.08, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -155,7 +164,11 @@ export class UnderworldScene extends Phaser.Scene {
 
   private pointerCell(p: Phaser.Input.Pointer): number | null {
     const w = p.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
-    const x = Math.floor(w.x / TILE), y = Math.floor(w.y / TILE);
+    const x = Math.floor(w.x / TILE);
+    // Klippernes top er hævet: ligger musen over toppen af en klippe længere nede, er det den, man peger på.
+    const lifted = Math.floor((w.y + LIFT) / TILE);
+    let y = Math.floor(w.y / TILE);
+    if (lifted < UW_H && x >= 0 && x < UW_W && isSolid(this.uw.cells[idx(x, lifted)])) y = lifted;
     if (x < 0 || y < 0 || x >= UW_W || y >= UW_H) return null;
     return idx(x, y);
   }
@@ -336,8 +349,8 @@ export class UnderworldScene extends Phaser.Scene {
       return;
     }
     const { x, y } = xy(i);
-    this.hover.setVisible(true).setPosition(x * TILE, y * TILE);
     const c = cellAt(this.uw, i);
+    this.hover.setVisible(true).setPosition(x * TILE, y * TILE - (isSolid(c) ? LIFT : 0));
     const h = Math.round(humidity(this.uw)[i] * 100);
     let action = '';
     const trap = trapAt(this.uw, i);
@@ -373,13 +386,20 @@ export class UnderworldScene extends Phaser.Scene {
       if (dug && this.scene.isActive()) sfx('dig');
       this.lastCells = uw.cells;
       this.drawHumidity();
-      // Klippevægge med gulv nedenfor får en forside, og gulvet under dem en skygge.
-      const solid = (c: string) => c === '#' || c === 'c' || c === 'B' || c === '~';
+      // Klipper som blokke med højde (2,5D). Kanterne følger, hvilke naboer der er åbne.
       for (let i = 0; i < uw.cells.length; i++) {
-        const below = i + UW_W < uw.cells.length ? uw.cells[i + UW_W] : 'B';
-        const above = i - UW_W >= 0 ? uw.cells[i - UW_W] : 'B';
-        this.faces[i].setVisible(solid(uw.cells[i]) && !solid(below));
-        this.shadows[i].setVisible(!solid(uw.cells[i]) && solid(above));
+        const c = uw.cells[i] as Cell;
+        const { x, y } = xy(i);
+        const n = y > 0 ? uw.cells[i - UW_W] : undefined;
+        const sth = y < UW_H - 1 ? uw.cells[i + UW_W] : undefined;
+        const e = x < UW_W - 1 ? uw.cells[i + 1] : undefined;
+        const w = x > 0 ? uw.cells[i - 1] : undefined;
+        const row = BLOCK_ROW[c];
+        if (row !== undefined) {
+          const mask = (isSolid(n) ? 0 : 1) | (isSolid(e) ? 0 : 2) | (isSolid(sth) ? 0 : 4) | (isSolid(w) ? 0 : 8);
+          this.blocks[i].setVisible(true).setFrame(row * 16 + mask);
+        } else this.blocks[i].setVisible(false);
+        this.shadows[i].setVisible(!isSolid(c) && isSolid(n));
       }
     }
     const marked = new Set(uw.marks);
@@ -393,15 +413,19 @@ export class UnderworldScene extends Phaser.Scene {
       if (g === undefined) this.shrooms[i].setVisible(false);
       else this.shrooms[i].setVisible(true).setFrame(g >= 1 ? (uw.mutant[i] ? 4 : 3) : g >= 0.6 ? 2 : g >= 0.25 ? 1 : 0);
     }
-    // Små skilte over kolberne
+    // Kolberne som høje sprites, og små skilte over dem
     const seen = new Set<number>();
     for (const b of uw.benches) {
       seen.add(b.cell);
+      if (!this.benchSprites.has(b.cell)) {
+        const p = xy(b.cell);
+        this.benchSprites.set(b.cell, this.add.image(cx(p.x), p.y * TILE + TILE, 'uw_bench').setOrigin(0.5, 1).setDepth(p.y * TILE + TILE - 1));
+      }
       let label = this.benchLabels.get(b.cell);
       if (!label) {
         const p = xy(b.cell);
         label = this.add
-          .text(cx(p.x), p.y * TILE - 2, '', { fontFamily: 'monospace', fontSize: '8px', color: '#e8e0ff', stroke: '#000', strokeThickness: 2, resolution: 2 })
+          .text(cx(p.x), p.y * TILE - 14, '', { fontFamily: 'monospace', fontSize: '8px', color: '#e8e0ff', stroke: '#000', strokeThickness: 2, resolution: 2 })
           .setOrigin(0.5, 1)
           .setDepth(9050);
         this.benchLabels.set(b.cell, label);
@@ -414,6 +438,8 @@ export class UnderworldScene extends Phaser.Scene {
       if (!seen.has(cell)) {
         label.destroy();
         this.benchLabels.delete(cell);
+        this.benchSprites.get(cell)?.destroy();
+        this.benchSprites.delete(cell);
       }
     }
   }
@@ -434,7 +460,7 @@ export class UnderworldScene extends Phaser.Scene {
     const { x, y } = xy(i);
     for (let k = 0; k < 8; k++) {
       const p = this.add
-        .rectangle(cx(x) + Phaser.Math.Between(-10, 10), y * TILE + Phaser.Math.Between(8, 24), 3, 3, 0x8a7a68)
+        .rectangle(cx(x) + Phaser.Math.Between(-10, 10), y * TILE + Phaser.Math.Between(4, 26), 3, 3, 0x8a7a68)
         .setDepth(9000);
       this.tweens.add({
         targets: p,

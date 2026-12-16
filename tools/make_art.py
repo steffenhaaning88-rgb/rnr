@@ -564,15 +564,20 @@ def rock(seed=41, base="#4a4038", hi="#5c5047", lo="#362e28"):
 
 def cave_floor():
     rng = random.Random(42)
-    img = Image.new("RGBA", (T, T), hexc("#2b2420"))
-    speckle(img, ["#352c26", "#231d1a", "#3a3029"], 120, rng)
+    img = Image.new("RGBA", (T, T), hexc("#4d4036"))
+    speckle(img, ["#584a3e", "#42372e", "#5e5043"], 140, rng)
+    d = ImageDraw.Draw(img)
+    for _ in range(3):
+        x, y = rng.randrange(2, 28), rng.randrange(2, 28)
+        d.ellipse([x, y, x + 3, y + 2], fill=hexc("#655647"))
+        d.point((x + 1, y + 2), fill=hexc("#3a3029"))
     return img
 
 
 def fungus_floor():
     rng = random.Random(43)
-    img = Image.new("RGBA", (T, T), hexc("#262a24"))
-    speckle(img, ["#33402c", "#3d2f45", "#1d211b", "#4a5a38"], 170, rng)
+    img = Image.new("RGBA", (T, T), hexc("#34402c"))
+    speckle(img, ["#3f4f33", "#4a3a55", "#2a3324", "#566a40"], 170, rng)
     d = ImageDraw.Draw(img)
     for _ in range(6):  # mos-tuer
         x, y = rng.randrange(2, 28), rng.randrange(2, 28)
@@ -828,3 +833,114 @@ for name, fn in [("imp", imp), ("myconid", myconid), ("golem", golem)]:
         sh.paste(fn(f), (f * T, 0))
     sh.save(OUT / f"{name}.png")
 print("Underverden-grafik skrevet")
+
+
+# ================= 2,5D-klippeblokke =================
+# Hver blok er 32x44: de øverste 32 px er toppen (forskudt 12 px op), de nederste 12 px forsiden.
+# 16 varianter pr. type efter hvilke naboer der er ÅBNE: bit 1 = nord, 2 = øst, 4 = syd, 8 = vest.
+BH = 44
+FACE = 12
+
+
+def block(kind, mask, seed):
+    rng = random.Random(seed * 31 + mask)
+    pal = {
+        "rock": ("#221d1a", "#2b2521", "#191513", "#6e5e50", "#5e5044", "#3d332b", "#7a6a5a"),
+        "crystal": ("#221d1a", "#2b2521", "#191513", "#6e5e50", "#5e5044", "#3d332b", "#7a6a5a"),
+        "bedrock": ("#141110", "#1a1614", "#0e0c0b", "#3f3630", "#352d28", "#221d1a", "#4f453d"),
+        "water": ("#221d1a", "#2b2521", "#191513", "#6e5e50", "#5e5044", "#3d332b", "#7a6a5a"),
+    }[kind]
+    top, top_hi, top_lo, face, face_mid, face_lo, rim = [hexc(c) for c in pal]
+    img = Image.new("RGBA", (T, BH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    # Top
+    d.rectangle([0, 0, T - 1, T - 1], fill=top)
+    for _ in range(90):
+        x, y = rng.randrange(0, T), rng.randrange(0, T)
+        img.putpixel((x, y), rng.choice([top_hi, top_lo]))
+    for _ in range(3):
+        x, y = rng.randrange(3, 27), rng.randrange(3, 27)
+        d.ellipse([x, y, x + 4, y + 3], fill=top_hi)
+        d.line([(x + 1, y + 3), (x + 3, y + 3)], fill=top_lo)
+    # Forside
+    d.rectangle([0, T, T - 1, BH - 1], fill=face)
+    for y in range(T + 3, BH, 4):
+        d.line([(0, y), (T - 1, y)], fill=face_mid)
+    for _ in range(18):
+        x, y = rng.randrange(0, T), rng.randrange(T, BH)
+        img.putpixel((x, y), rng.choice([face_mid, face_lo, top_hi]))
+    d.line([(0, BH - 1), (T - 1, BH - 1)], fill=face_lo)
+    d.line([(0, BH - 2), (T - 1, BH - 2)], fill=face_lo)
+    if kind == "crystal":
+        for (x, y, h) in [(7, 9, 10), (15, 5, 14), (22, 11, 9), (11, 19, 7)]:
+            d.polygon([(x, y + h), (x + 3, y), (x + 6, y + h)], fill=hexc("#6fd6e0"))
+            d.polygon([(x + 3, y), (x + 6, y + h), (x + 3, y + h)], fill=hexc("#3fa3b8"))
+            d.point((x + 2, y + 3), fill=hexc("#e8ffff"))
+        for x in (6, 19):
+            d.polygon([(x, BH - 3), (x + 3, T + 3), (x + 6, BH - 3)], fill=hexc("#4fb8c8"))
+    if kind == "water":
+        d.ellipse([4, 5, 27, 26], fill=hexc("#1f3a4d"))
+        d.ellipse([7, 8, 24, 23], fill=hexc("#2c5670"))
+        d.line([(10, 13), (16, 13)], fill=hexc("#6fa8c8"))
+        d.line([(14, 18), (21, 18)], fill=hexc("#5a92b3"))
+        for x in (9, 20, 25):
+            d.line([(x, T + 1), (x, BH - 3)], fill=hexc("#3f6f8f"))  # siver ned ad forsiden
+    # Kanter: lys kant og mørk kontur, hvor naboen er åben
+    if mask & 1:
+        d.line([(0, 0), (T - 1, 0)], fill=hexc("#1a1512"))
+        d.line([(0, 1), (T - 1, 1)], fill=rim)
+    if mask & 8:
+        d.line([(0, 0), (0, T - 1)], fill=hexc("#1a1512"))
+        d.line([(1, 1), (1, T - 1)], fill=rim)
+        d.line([(0, T), (0, BH - 1)], fill=face_lo)
+    if mask & 2:
+        d.line([(T - 1, 0), (T - 1, T - 1)], fill=hexc("#1a1512"))
+        d.line([(T - 2, 1), (T - 2, T - 1)], fill=top_lo)
+        d.line([(T - 1, T), (T - 1, BH - 1)], fill=face_lo)
+    if mask & 4:
+        d.line([(0, T - 1), (T - 1, T - 1)], fill=rim)  # læben over forsiden
+    return img
+
+
+KINDS = ["rock", "crystal", "bedrock", "water"]
+bs = Image.new("RGBA", (T * 16, BH * len(KINDS)))
+for k, kind in enumerate(KINDS):
+    for mask in range(16):
+        bs.paste(block(kind, mask, k + 5), (mask * T, k * BH))
+bs.save(OUT / "uw_blocks.png")
+
+
+def heart_tall():
+    img = Image.new("RGBA", (T, 52), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([3, 44, 29, 51], fill=(0, 0, 0, 90))
+    d.rectangle([7, 38, 24, 48], fill=hexc("#3f3a36"), outline=hexc("#1f1c1a"))
+    d.rectangle([5, 36, 26, 39], fill=hexc("#5c5650"), outline=hexc("#1f1c1a"))
+    d.polygon([(16, 2), (27, 18), (16, 36), (5, 18)], fill=hexc("#a3162f"), outline=hexc("#4a0a16"))
+    d.polygon([(16, 2), (27, 18), (16, 18)], fill=hexc("#d6324a"))
+    d.polygon([(16, 7), (22, 18), (16, 28), (10, 18)], fill=hexc("#ff6a7a"))
+    d.point([(13, 11), (14, 10), (12, 13)], fill=hexc("#ffd0d6"))
+    return img
+
+
+def bench_tall():
+    img = Image.new("RGBA", (T, 44), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([3, 37, 29, 43], fill=(0, 0, 0, 90))
+    d.rectangle([4, 28, 27, 39], fill=hexc("#5a3d22"), outline=hexc("#2b1d10"))
+    d.rectangle([4, 26, 27, 29], fill=hexc("#7a5230"), outline=hexc("#2b1d10"))
+    d.line([(6, 39), (6, 42)], fill=hexc("#2b1d10"))
+    d.line([(25, 39), (25, 42)], fill=hexc("#2b1d10"))
+    d.ellipse([6, 10, 19, 26], fill=hexc("#9fd8c8", 220), outline=hexc("#2b3a36"))
+    d.rectangle([10, 2, 15, 11], fill=hexc("#9fd8c8", 220), outline=hexc("#2b3a36"))
+    d.ellipse([8, 16, 17, 25], fill=hexc("#7d4fb0"))
+    d.point([(9, 14), (10, 13)], fill=hexc("#ffffff"))
+    d.line([(15, 4), (24, 4), (24, 18)], fill=hexc("#b08a4e"), width=2)
+    d.rectangle([20, 18, 27, 26], fill=hexc("#3a3a40"), outline=hexc("#1c1c20"))
+    d.point([(22, 17), (24, 16), (23, 15)], fill=hexc("#ff9a3c"))
+    return img
+
+
+heart_tall().save(OUT / "uw_heart.png")
+bench_tall().save(OUT / "uw_bench.png")
+print("2,5D-blokke skrevet")

@@ -19,6 +19,9 @@ export class BootScene extends Phaser.Scene {
     sheet('henrik');
     for (const k of ['astrid', 'freja', 'torben', 'warrior', 'thief', 'paladin', 'vagn', 'ida']) sheet(k);
     sheet('uw_tiles');
+    this.load.spritesheet('uw_blocks', 'assets/uw_blocks.png', { frameWidth: TILE, frameHeight: 44 });
+    this.load.image('uw_heart', 'assets/uw_heart.png');
+    this.load.image('uw_bench', 'assets/uw_bench.png');
     sheet('mushrooms');
     sheet('imp');
     sheet('myconid');

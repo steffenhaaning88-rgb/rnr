@@ -323,7 +323,7 @@ export class UIScene extends Phaser.Scene {
       .join('  ');
     this.hud.setText(
       `${formatTime(st.clock)} · ${PHASE_NAME[g.phase]}${under ? ' · Kælderen' : ''}${speed}\n` +
-        `Guld ${st.gold}  Omdømme ${Math.floor(st.reputation)}  Frø: ${CROPS[st.seed_choice].name}\n${goods}`,
+        `Guld ${st.gold} (skat om ${7 - (st.clock.day % 7)} d: ${g.taxDue()})  Omdømme ${Math.floor(st.reputation)}\nFrø: ${CROPS[st.seed_choice].name}  ${goods}`,
     );
     this.hudBg.setSize(400, this.hud.height + 16);
 

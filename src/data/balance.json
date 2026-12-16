@@ -78,5 +78,13 @@
     ],
     "openFrom": 9,
     "openTo": 16
+  },
+  "tax": {
+    "everyDays": 7,
+    "base": 10,
+    "freeGold": 200,
+    "rate": 0.15,
+    "perPlot": 2,
+    "lateSuspicion": 5
   }
 }

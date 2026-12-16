@@ -75,7 +75,7 @@ describe('produktion', () => {
     const g = new Game(newGame());
     g.state.gold = 100;
     g.advance(12 * 60); // kl. 18
-    expect(g.state.gold).toBe(94); // 2 imps à 3
+    expect(g.state.gold).toBe(92); // 2 imps à 4
     const rich = g.state.underworld.monsters.map((m) => m.mood);
     const poor = new Game(newGame());
     poor.state.gold = 0;
@@ -138,5 +138,16 @@ describe('dybde', () => {
     g.state.stats.earned = 9000;
     g.advance(10);
     expect(title).toContain('Skyggernes Herre');
+  });
+});
+
+describe('skat', () => {
+  it('rådhuset opkræver skat hver 7. dag', () => {
+    const g = new Game(newGame());
+    g.state.gold = 1000;
+    const due = g.taxDue();
+    expect(due).toBe(Math.round(10 + 12 * 2 + 800 * 0.15));
+    for (let d = 0; d < 6; d++) g.advanceToNextMorning(); // dag 7
+    expect(g.state.gold).toBeLessThan(1000 - due + 1);
   });
 });

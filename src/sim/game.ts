@@ -261,8 +261,31 @@ export class Game {
     const decay = balance.suspicion.dailyDecayBase + s.reputation * balance.suspicion.dailyDecayPerReputation;
     this.addSuspicion(-decay, 'Hverdagen går sin gang (omdømme dæmper snak)');
 
+    if (s.clock.day % balance.tax.everyDays === 0) this.collectTax();
     maybeScheduleRaid(s.raid, s.clock.day, this.wealth(), s.suspicion.value, this.rng);
     this.events.emit('newDay', { day: s.clock.day });
+  }
+
+  /** Hvad skatten bliver på næste skattedag. */
+  taxDue(): number {
+    const T = balance.tax;
+    const plots = balance.land.startPlots + (this.state.landBought ?? 0) * balance.land.plotsPerPurchase;
+    return Math.round(T.base + plots * T.perPlot + Math.max(0, this.state.gold - T.freeGold) * T.rate);
+  }
+
+  /** Skattedag: rådhuset tager sin del. Kan man ikke betale, bliver byen mistænksom. */
+  private collectTax(): void {
+    const due = this.taxDue();
+    const s = this.state;
+    if (s.gold >= due) {
+      s.gold -= due;
+      this.events.emit('log', { text: `Skattedag: ${due} guld til rådhuset` });
+    } else {
+      const paid = s.gold;
+      s.gold = 0;
+      this.addSuspicion(balance.tax.lateSuspicion, 'Landmanden kunne ikke betale sin skat – hvad bruger han pengene til?');
+      this.events.emit('log', { text: `Skattedag: kun ${paid} af ${due} guld betalt` });
+    }
   }
 
   /** Hvor fristende er gården for eventyrere? Guld + varernes værdi. */

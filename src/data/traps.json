@@ -1,0 +1,4 @@
+[
+  { "id": "spore", "name": "Spore-mine", "cost": { "mushroom": 2 }, "sleepMinutes": 300, "radius": 1 },
+  { "id": "vine", "name": "Slyngplante", "cost": { "gold": 15 }, "rootMinutes": 120, "damagePerMinute": 0.15 }
+]

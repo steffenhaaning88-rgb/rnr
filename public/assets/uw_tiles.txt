@@ -6,3 +6,7 @@
 5 water
 6 bedrock
 7 mark
+8 crystal
+9 bench
+10 trap_spore
+11 trap_vine

@@ -1,0 +1,249 @@
+import heroesData from '../data/heroes.json';
+import balance from '../data/balance.json';
+import { ITEMS, TRAPS } from './items';
+import { Rng } from './rng';
+import {
+  activeHeroes, bfs, dist, Hero, HERO_ARMOR, heartCell, ladderCell, pathTo, removeTrap, standNextTo, trapAt,
+  UnderworldState, UwContext,
+} from './underworld';
+
+/**
+ * Angreb: helte, der kommer ned gennem lemmen om natten.
+ * Angreb varsles altid i forvejen – via rygter på kroen (designbeslutning fra whiteboardet).
+ */
+export interface HeroDef {
+  id: string;
+  name: string;
+  hp: number;
+  damagePerMinute: number;
+  minutesPerCell: number;
+  armor: number;
+  disarmChance: number;
+  goal: 'plunder' | 'steal';
+  fleeBelow: number;
+  names: string[];
+}
+
+export const HEROES: Record<string, HeroDef> = Object.fromEntries((heroesData as unknown as HeroDef[]).map((h) => [h.id, h]));
+for (const h of Object.values(HEROES)) HERO_ARMOR[h.id] = h.armor;
+
+export interface RaidState {
+  /** Næste planlagte angreb: natten mellem `day` og `day + 1`, kl. 23. */
+  pending: { day: number; party: string[]; known: boolean } | null;
+  active: boolean;
+  /** Seneste rapport, vises for spilleren om morgenen. */
+  report: string[] | null;
+  history: number;
+  /** Tidligste dag, et nyt angreb kan planlægges. */
+  nextEarliest?: number;
+}
+
+export function newRaidState(): RaidState {
+  return { pending: null, active: false, report: null, history: 0 };
+}
+
+const R = balance.raids;
+
+/** Kaldes ved daggry: skal der planlægges et nyt angreb? Rigdom tiltrækker eventyrere. */
+export function maybeScheduleRaid(raid: RaidState, day: number, wealth: number, suspicion: number, rng: Rng): void {
+  if (raid.pending || raid.active || day < R.firstDay || day < (raid.nextEarliest ?? 0)) return;
+  const chance = Math.min(R.maxChance, R.baseChance + wealth / R.wealthDivisor + suspicion / 400);
+  if (!rng.chance(chance)) return;
+  const size = day < 8 ? 1 : day < 16 ? 2 : 3;
+  const party: string[] = [];
+  for (let i = 0; i < size; i++) party.push(rng.chance(0.5) ? 'warrior' : 'thief');
+  raid.pending = { day: day + R.daysAhead, party, known: false };
+}
+
+export function partyDescription(party: string[]): string {
+  const count: Record<string, number> = {};
+  for (const p of party) count[p] = (count[p] ?? 0) + 1;
+  const words = Object.entries(count).map(([k, n]) => {
+    const name = HEROES[k].name.toLowerCase();
+    return n === 1 ? `en ${name}` : `${n} ${k === 'thief' ? 'tyve' : 'krigere'}`;
+  });
+  return words.join(' og ');
+}
+
+export function startRaid(raid: RaidState, uw: UnderworldState, rng: Rng, ctx: UwContext): void {
+  if (!raid.pending) return;
+  const ladder = ladderCell(uw);
+  const used = new Set<string>();
+  for (const kind of raid.pending.party) {
+    const def = HEROES[kind];
+    const name = def.names.filter((n) => !used.has(n))[Math.floor(rng.next() * def.names.length)] ?? def.names[0];
+    used.add(name);
+    uw.heroes.push({
+      uid: uw.nextUid++, kind, name, cell: ladder, from: ladder, step: 1, path: [], hp: def.hp, maxHp: def.hp,
+      asleep: 0, rooted: 0, bound: false, beaten: false, escaped: false, fleeing: false, loot: {}, goldTaken: 0,
+    });
+  }
+  raid.pending = null;
+  raid.active = true;
+  ctx.log(`⚔ Eventyrere er kommet ned gennem lemmen!`);
+}
+
+function lootValue(id: string): number {
+  return ITEMS[id]?.price ?? 0;
+}
+
+function heroAct(uw: UnderworldState, h: Hero, ctx: UwContext): void {
+  const def = HEROES[h.kind];
+  if (h.beaten || h.escaped || h.bound) return;
+  if (h.hp <= 0) {
+    h.beaten = true;
+    h.path = [];
+    ctx.log(`${h.name} (${def.name}) er slået bevidstløs`);
+    return;
+  }
+  if (h.asleep > 0) {
+    h.asleep--;
+    if (h.asleep === 0) ctx.log(`${h.name} vågner med et snøft`);
+    return;
+  }
+  if (h.rooted > 0) {
+    h.rooted--;
+    h.hp -= TRAPS.vine.damagePerMinute ?? 0;
+  }
+
+  // Angrib et monster ved siden af (kun bevidste monstre).
+  const foe = uw.monsters.find((m) => !m.ko && dist(m.cell, h.cell) <= 1);
+  if (foe) {
+    foe.hp -= def.damagePerMinute;
+    if (h.kind === 'thief' && !h.fleeing && h.hp < h.maxHp * 0.8) h.fleeing = true;
+    return;
+  }
+  if (h.rooted > 0) return;
+
+  if (!h.fleeing && h.hp < h.maxHp * def.fleeBelow) {
+    h.fleeing = true;
+    h.path = [];
+    ctx.log(`${h.name} flygter!`);
+  }
+
+  // Bevægelse
+  if (h.path.length) {
+    h.step += 1 / def.minutesPerCell;
+    if (h.step < 1) return;
+    const next = h.path.shift()!;
+    if (uw.monsters.some((m) => !m.ko && m.cell === next)) {
+      h.path = [];
+      h.step = 1;
+      return;
+    }
+    h.from = h.cell;
+    h.cell = next;
+    h.step = 0;
+    stepOnTrap(uw, h, ctx);
+    if (h.fleeing && h.cell === ladderCell(uw)) {
+      h.escaped = true;
+      ctx.log(`${h.name} slap væk op gennem lemmen`);
+    }
+    return;
+  }
+  h.step = 1;
+
+  const prev = bfs(uw, h.cell);
+  if (h.fleeing) {
+    h.path = pathTo(prev, ladderCell(uw));
+    if (h.cell === ladderCell(uw)) h.escaped = true;
+    return;
+  }
+  const heart = heartCell(uw);
+  if (dist(h.cell, heart) <= 1) {
+    // Ved hjertet: tyven stjæler, krigeren plyndrer guld.
+    const inv = ctx.inv();
+    if (def.goal === 'steal') {
+      const goods = Object.keys(inv).filter((k) => (inv[k] ?? 0) > 0 && lootValue(k) > 0).sort((a, b) => lootValue(b) - lootValue(a));
+      let taken = 0;
+      for (const k of goods) {
+        while (inv[k] > 0 && taken < 4) {
+          inv[k]--;
+          h.loot[k] = (h.loot[k] ?? 0) + 1;
+          taken++;
+        }
+      }
+      ctx.log(taken ? `${h.name} har stjålet ${taken} varer fra lageret!` : `${h.name} fandt intet at stjæle`);
+    } else {
+      const g = Math.min(100, Math.floor(ctx.gold() * 0.25));
+      ctx.changeGold(-g);
+      h.goldTaken += g;
+      ctx.log(g ? `${h.name} plyndrer ${g} guld fra hjertets skattekiste!` : `${h.name} hugger forgæves efter hjertet`);
+    }
+    h.fleeing = true;
+    return;
+  }
+  const stand = standNextTo(prev, heart);
+  if (stand !== null) h.path = pathTo(prev, stand);
+  else {
+    // Ingen vej: gå mod nærmeste monster, ellers gå hjem.
+    h.fleeing = true;
+  }
+}
+
+function stepOnTrap(uw: UnderworldState, h: Hero, ctx: UwContext): void {
+  const t = trapAt(uw, h.cell);
+  if (!t) return;
+  const def = HEROES[h.kind];
+  if (def.disarmChance > 0 && ctx.rng.chance(def.disarmChance)) {
+    removeTrap(uw, h.cell);
+    ctx.log(`${h.name} opdagede og afmonterede en ${TRAPS[t.type].name.toLowerCase()}`);
+    return;
+  }
+  removeTrap(uw, h.cell);
+  if (t.type === 'spore') {
+    const victims = activeHeroes(uw).filter((o) => dist(o.cell, h.cell) <= (TRAPS.spore.radius ?? 0));
+    for (const v of victims) {
+      v.asleep = TRAPS.spore.sleepMinutes ?? 240;
+      v.path = [];
+    }
+    ctx.log(`Spore-minen eksploderer i en sky af søvn – ${victims.map((v) => v.name).join(' og ')} falder om`);
+  } else {
+    h.rooted = TRAPS.vine.rootMinutes ?? 90;
+    h.path = [];
+    ctx.log(`Slyngplanten griber ${h.name}`);
+  }
+}
+
+export function tickRaid(raid: RaidState, uw: UnderworldState, ctx: UwContext, day: number, minuteOfDay: number): void {
+  if (raid.pending && raid.pending.day === day && minuteOfDay === R.startHour * 60) startRaid(raid, uw, ctx.rng, ctx);
+  if (!raid.active) return;
+  for (const h of uw.heroes) heroAct(uw, h, ctx);
+  // Slut, når ingen helte er aktive (alle bevidstløse, bundne, sovende til daggry eller væk) – afgøres ved daggry.
+  if (minuteOfDay === 6 * 60 || activeHeroes(uw).every((h) => h.bound || h.beaten)) resolveRaid(raid, uw, ctx, day);
+}
+
+/** Afslut angrebet: hvad sker der med hver helt? */
+export function resolveRaid(raid: RaidState, uw: UnderworldState, ctx: UwContext, day = 0): void {
+  const S = R.suspicion;
+  const lines: string[] = [];
+  const inv = ctx.inv();
+  for (const h of uw.heroes) {
+    const def = HEROES[h.kind];
+    const who = `${h.name} (${def.name.toLowerCase()})`;
+    if (h.escaped) {
+      const stolen = Object.values(h.loot).reduce((a, b) => a + b, 0);
+      ctx.suspicion(S.escaped + (stolen ? S.thiefExtra : 0), `${h.name} fortæller på kroen om et rødt hjerte under din gård`);
+      const took = [stolen ? `${stolen} varer` : '', h.goldTaken ? `${h.goldTaken} guld` : ''].filter(Boolean).join(' og ');
+      lines.push(`${who} slap væk${took ? ` med ${took}` : ''}.`);
+    } else if (h.beaten) {
+      inv.gear = (inv.gear ?? 0) + 1;
+      for (const [k, n] of Object.entries(h.loot)) inv[k] = (inv[k] ?? 0) + n;
+      ctx.changeGold(h.goldTaken);
+      ctx.suspicion(S.captured, `${h.name} er forsvundet sporløst`);
+      lines.push(`${who} blev overmandet. Hans våben ligger nu på dit lager – smeden Torben spørger ikke.`);
+    } else {
+      // Sovende eller bundet: Catch & Release – han vågner i skoven og tror, han er faret vild.
+      for (const [k, n] of Object.entries(h.loot)) inv[k] = (inv[k] ?? 0) + n;
+      ctx.changeGold(h.goldTaken);
+      ctx.suspicion(S.released, `En forvirret ${def.name.toLowerCase()} vågnede i skoven`);
+      lines.push(`${who} blev båret ud i skoven, mens han sov. Han tror, han for vild. (Catch & Release)`);
+    }
+  }
+  uw.heroes = [];
+  for (const m of uw.monsters) if (m.task?.type === 'fight' || m.task?.type === 'bind') m.task = null;
+  raid.active = false;
+  raid.history += 1;
+  raid.nextEarliest = day + R.cooldownDays;
+  raid.report = lines;
+}

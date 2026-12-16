@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { formatTime, Phase } from '../sim/clock';
+import { CROPS } from '../sim/items';
+import { partyDescription } from '../sim/raids';
 import { MONSTERS } from '../sim/underworld';
 import { getSession, Session, SPEEDS } from './shared';
 
@@ -7,7 +9,12 @@ const W = 960, H = 540;
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: '#f3ead7' };
 const PHASE_NAME: Record<Phase, string> = { day: 'Dag', dusk: 'Skumring', night: 'Nat' };
 const TASK_NAME: Record<string, string> = {
-  dig: 'graver', harvest: 'høster', tend: 'passer svampe', eat: 'spiser', wander: 'slentrer',
+  dig: 'graver', harvest: 'høster', tend: 'passer svampe', eat: 'spiser', wander: 'slentrer', craft: 'destillerer',
+  fight: 'KÆMPER', bind: 'binder en helt',
+};
+const SHORT: Record<string, string> = {
+  potato: 'Kartofler', pumpkin: 'Græskar', mushroom: 'Svampe', sleepcap: 'Søvnsvampe', crystal: 'Krystaller',
+  compost: 'Kompost', elixir_1: 'Eliksir(S)', elixir_2: 'Eliksir(G)', elixir_3: 'Eliksir(O)', gear: 'Heltevåben',
 };
 
 /** Mørke ud fra klokken: 0 = fuldt dagslys. */
@@ -27,6 +34,8 @@ function darknessAt(minute: number): number {
 export class UIScene extends Phaser.Scene {
   private session!: Session;
   private carry = 0;
+  private hudBg!: Phaser.GameObjects.Rectangle;
+  private raidWarn!: Phaser.GameObjects.Text;
   private dark!: Phaser.GameObjects.Rectangle;
   private hud!: Phaser.GameObjects.Text;
   private bar!: Phaser.GameObjects.Graphics;
@@ -54,8 +63,11 @@ export class UIScene extends Phaser.Scene {
 
     this.dark = this.add.rectangle(0, 0, W, H, 0x10142e, 0).setOrigin(0);
 
-    this.add.rectangle(12, 12, 360, 58, 0x000000, 0.45).setOrigin(0);
-    this.hud = this.add.text(24, 20, '', FONT);
+    this.hudBg = this.add.rectangle(12, 12, 400, 58, 0x000000, 0.45).setOrigin(0);
+    this.hud = this.add.text(24, 20, '', { ...FONT, wordWrap: { width: 380 } });
+    this.raidWarn = this.add
+      .text(12, 80, '', { ...FONT, fontSize: '13px', color: '#ffd0c0', backgroundColor: '#5a1414dd', padding: { x: 10, y: 4 } })
+      .setOrigin(0, 0);
 
     this.add.rectangle(W - 352, 12, 340, 58, 0x000000, 0.45).setOrigin(0);
     this.suspLabel = this.add.text(W - 340, 18, '', { ...FONT, fontSize: '14px' });
@@ -64,8 +76,8 @@ export class UIScene extends Phaser.Scene {
     this.reasonsBg = this.add.rectangle(W - 352, 76, 340, 150, 0x000000, 0.6).setOrigin(0).setVisible(false);
     this.reasons = this.add.text(W - 340, 84, '', { ...FONT, fontSize: '13px', wordWrap: { width: 316 } }).setVisible(false);
 
-    this.monsterBg = this.add.rectangle(12, 78, 360, 40, 0x000000, 0.45).setOrigin(0).setVisible(false);
-    this.monsterList = this.add.text(22, 86, '', { ...FONT, fontSize: '13px', lineSpacing: 3 }).setVisible(false);
+    this.monsterBg = this.add.rectangle(12, 100, 360, 40, 0x000000, 0.45).setOrigin(0).setVisible(false);
+    this.monsterList = this.add.text(22, 108, '', { ...FONT, fontSize: '12px', lineSpacing: 2 }).setVisible(false);
 
     this.hint = this.add
       .text(W / 2, H - 70, '', { ...FONT, backgroundColor: '#000000aa', padding: { x: 10, y: 5 } })
@@ -123,6 +135,7 @@ export class UIScene extends Phaser.Scene {
     ev.on('threshold', ({ threshold }) => this.toast(`⚠ Mistanken har passeret ${threshold}!`, true));
     ev.on('log', ({ text }) => this.toast(text, false));
     ev.on('newDay', ({ day }) => this.toast(`Dag ${day} begynder · spillet er gemt`, false));
+    ev.on('raidReport', ({ lines }) => s.dialog('Rapport fra kælderen', lines.join('\n')));
   }
 
   private toast(text: string, bad: boolean): void {
@@ -191,10 +204,24 @@ export class UIScene extends Phaser.Scene {
     this.dark.setFillStyle(0x10142e, under ? 0.2 : darknessAt(st.clock.minute));
 
     const speed = s.paused ? ' (PAUSE)' : SPEEDS[s.speed] > 10 ? ` ×${SPEEDS[s.speed] / 10}` : '';
+    const goods = Object.entries(st.inventory)
+      .filter(([k, n]) => n > 0 && SHORT[k])
+      .map(([k, n]) => `${SHORT[k]} ${n}`)
+      .join('  ');
     this.hud.setText(
       `${formatTime(st.clock)} · ${PHASE_NAME[g.phase]}${under ? ' · Kælderen' : ''}${speed}\n` +
-        `Guld ${st.gold}  Omdømme ${st.reputation}  Kartofler ${st.inventory.potato ?? 0}  Svampe ${st.inventory.mushroom ?? 0}`,
+        `Guld ${st.gold}  Omdømme ${Math.floor(st.reputation)}  Frø: ${CROPS[st.seed_choice].name}\n${goods}`,
     );
+    this.hudBg.setSize(400, this.hud.height + 16);
+
+    const pend = st.raid.pending;
+    if (st.raid.active) this.raidWarn.setText('⚔ ANGREB! Eventyrere i kælderen').setVisible(true);
+    else if (pend?.known) {
+      const when = pend.day === st.clock.day ? 'I NAT kl. 23' : pend.day === st.clock.day + 1 ? 'i morgen nat kl. 23' : `nat til dag ${pend.day + 1}`;
+      this.raidWarn.setText(`⚔ Rygte: ${partyDescription(pend.party)} kommer ${when}`).setVisible(true);
+    } else this.raidWarn.setVisible(false);
+    this.raidWarn.setY(this.hudBg.y + this.hudBg.height + 6);
+    const belowHud = this.raidWarn.visible ? this.raidWarn.y + this.raidWarn.height + 6 : this.hudBg.y + this.hudBg.height + 6;
 
     const v = st.suspicion.value;
     this.suspLabel.setText(`Mistanke ${v.toFixed(0)}/100   (Tab: hvorfor?)`);
@@ -227,10 +254,12 @@ export class UIScene extends Phaser.Scene {
               ? TASK_NAME[m.task.type]
               : 'venter';
         const hungry = m.hunger >= 90 ? ' (SULTER)' : m.hunger >= 60 ? ' (sulten)' : '';
-        return `${m.name} · ${MONSTERS[m.kind].name} · ${what}\n   sult ${m.hunger}${hungry} · humør ${m.mood}`;
+        const ko = m.ko ? 'BEVIDSTLØS' : what;
+        return `${m.name} (${MONSTERS[m.kind].name}) · ${ko} · sult ${m.hunger}${hungry} · humør ${m.mood}`;
       });
       this.monsterList.setText(lines.join('\n'));
-      this.monsterBg.setSize(360, this.monsterList.height + 16);
+      this.monsterBg.setPosition(12, belowHud).setSize(460, this.monsterList.height + 16);
+      this.monsterList.setPosition(22, this.monsterBg.y + 8);
     }
 
     this.hint.setText(s.hint).setVisible(!!s.hint);

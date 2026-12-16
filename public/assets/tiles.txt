@@ -15,3 +15,10 @@
 14 hatch
 15 fence
 16 well
+17 roof_kro
+18 roof_apotek
+19 roof_smedje
+20 anvil
+21 sign_goose
+22 window_potions
+23 chimney

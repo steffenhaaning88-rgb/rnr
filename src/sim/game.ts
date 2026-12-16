@@ -1,36 +1,28 @@
-import cropsData from '../data/crops.json';
 import npcData from '../data/npcs.json';
 import balance from '../data/balance.json';
 import { ClockState, MINUTES_PER_DAY, Phase, phaseAt } from './clock';
 import { Emitter } from './events';
+import { Buyer, CROPS, ITEMS, RECIPE_ORDER, TRAPS } from './items';
+import { maybeScheduleRaid, newRaidState, partyDescription, RaidState, tickRaid } from './raids';
 import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
-import { newUnderworld, tickUnderworld, UnderworldState, UwContext } from './underworld';
+import {
+  benchAt, buildBench, migrateUnderworld, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
+  UnderworldState, UwContext,
+} from './underworld';
 
-export interface CropDef {
-  id: string;
-  name: string;
-  daysToGrow: number;
-  seedPrice: number;
-  sellPrice: number;
-  reputationOnSale: number;
-  suspicionOnSale: number;
-  underground?: boolean;
-}
-
-export const CROPS: Record<string, CropDef> = Object.fromEntries(
-  (cropsData as CropDef[]).map((c) => [c.id, c]),
-);
+export { CROPS, ITEMS };
 
 export interface NpcDef {
   id: string;
   name: string;
   reputationPerDailyTalk: number;
   schedule: { from: number; to: number };
-  lines: { first: string[]; calm: string[]; wary: string[]; suspicious: string[] };
+  service: 'rumors' | 'freja' | 'torben' | null;
+  lines: { first: string[]; calm: string[]; wary: string[]; suspicious: string[]; rumor?: string[]; nothing?: string[] };
 }
 
-export const NPCS: Record<string, NpcDef> = Object.fromEntries((npcData as NpcDef[]).map((n) => [n.id, n]));
+export const NPCS: Record<string, NpcDef> = Object.fromEntries((npcData as unknown as NpcDef[]).map((n) => [n.id, n]));
 
 export interface NpcState {
   friendship: number;
@@ -42,6 +34,7 @@ export interface Plot {
   cropId: string | null;
   daysGrown: number;
   watered: boolean;
+  fertilized?: boolean;
 }
 
 /** Al spiltilstand. Ren data, så den kan gemmes som JSON. */
@@ -56,8 +49,12 @@ export interface GameState {
   inventory: Record<string, number>;
   npcs: Record<string, NpcState>;
   underworld: UnderworldState;
+  raid: RaidState;
+  /** Hvilket frø spilleren planter med (skiftes med Q). */
+  seed_choice: string;
   /** Engangs-hændelser, fx om spilleren har set kælderen. */
   flags?: Record<string, boolean>;
+  stats: { earned: number };
 }
 
 export type GameEvents = {
@@ -67,7 +64,10 @@ export type GameEvents = {
   suspicion: { amount: number; reason: string; value: number };
   threshold: { threshold: number };
   log: { text: string };
+  raidReport: { lines: string[] };
 };
+
+const freshPlot = (): Plot => ({ cropId: null, daysGrown: 0, watered: false });
 
 export function newGame(seed = 1): GameState {
   const state: GameState = {
@@ -77,12 +77,14 @@ export function newGame(seed = 1): GameState {
     gold: balance.startGold,
     reputation: balance.startReputation,
     suspicion: { value: 0, tier: 0, history: [] },
-    plots: Array.from({ length: balance.plotCount }, () => ({ cropId: null, daysGrown: 0, watered: false })),
-    inventory: {},
+    plots: Array.from({ length: balance.plotCount }, freshPlot),
+    inventory: { mushroom: balance.underworld.startMushrooms },
     npcs: freshNpcs(),
     underworld: newUnderworld(new Rng(seed + 1)),
+    raid: newRaidState(),
+    seed_choice: 'potato',
+    stats: { earned: 0 },
   };
-  state.inventory.mushroom = balance.underworld.startMushrooms;
   return state;
 }
 
@@ -90,7 +92,7 @@ function freshNpcs(): Record<string, NpcState> {
   return Object.fromEntries(Object.keys(NPCS).map((id) => [id, { friendship: 0, lastTalkDay: 0, talks: 0 }]));
 }
 
-/** Opgraderer ældre gemte spil, så nye felter og flere marker kommer med. */
+/** Opgraderer ældre gemte spil, så nye felter kommer med. */
 export function migrate(state: GameState): GameState {
   const fresh = newGame(state.seed);
   state.npcs = { ...fresh.npcs, ...(state.npcs ?? {}) };
@@ -98,7 +100,11 @@ export function migrate(state: GameState): GameState {
     state.underworld = fresh.underworld;
     state.inventory.mushroom = (state.inventory.mushroom ?? 0) + (fresh.inventory.mushroom ?? 0);
   }
-  while (state.plots.length < fresh.plots.length) state.plots.push({ cropId: null, daysGrown: 0, watered: false });
+  migrateUnderworld(state.underworld);
+  state.raid ??= newRaidState();
+  state.seed_choice ??= 'potato';
+  state.stats ??= fresh.stats;
+  while (state.plots.length < fresh.plots.length) state.plots.push(freshPlot());
   return state;
 }
 
@@ -108,7 +114,6 @@ export function migrate(state: GameState): GameState {
 export class Game {
   readonly events = new Emitter<GameEvents>();
   private rng: Rng;
-
   private uwCtx: UwContext;
 
   constructor(public state: GameState = newGame()) {
@@ -117,8 +122,9 @@ export class Game {
       rng: this.rng,
       isDay: () => this.phase === 'day',
       hour: () => Math.floor(this.state.clock.minute / 60),
-      stock: () => this.state.inventory.mushroom ?? 0,
-      changeStock: (n) => (this.state.inventory.mushroom = (this.state.inventory.mushroom ?? 0) + n),
+      inv: () => this.state.inventory,
+      gold: () => this.state.gold,
+      changeGold: (n) => (this.state.gold = Math.max(0, this.state.gold + n)),
       log: (text) => this.events.emit('log', { text }),
       suspicion: (amount, reason) => this.addSuspicion(amount, reason),
     };
@@ -126,6 +132,10 @@ export class Game {
 
   get phase(): Phase {
     return phaseAt(this.state.clock.minute);
+  }
+
+  get inv(): Record<string, number> {
+    return this.state.inventory;
   }
 
   /** Spol tiden frem minut for minut og udløs events ved hver hel time og fase-skift. */
@@ -139,9 +149,19 @@ export class Game {
         this.events.emit('hour', { ...c });
       }
       tickUnderworld(this.state.underworld, this.uwCtx, c.minute);
+      const wasActive = this.state.raid.active;
+      tickRaid(this.state.raid, this.state.underworld, this.uwCtx, this.raidDay(), c.minute);
+      if (wasActive && !this.state.raid.active && this.state.raid.report) {
+        this.events.emit('raidReport', { lines: this.state.raid.report });
+      }
       const phase = phaseAt(c.minute);
       if (phase !== prevPhase) this.events.emit('phase', { phase, clock: { ...c } });
     }
+  }
+
+  /** Angrebsnatten tilhører den dag, der begyndte kl. 06 (kl. 23 dag 5 = "dag 5"). */
+  private raidDay(): number {
+    return this.state.clock.day;
   }
 
   /** Spring frem til næste morgen kl. 06:00 (praktisk i test og debug). */
@@ -153,8 +173,7 @@ export class Game {
   }
 
   private onHour(): void {
-    const c = this.state.clock;
-    const hour = c.minute / 60;
+    const hour = this.state.clock.minute / 60;
     if (hour === 6) this.dawn();
   }
 
@@ -162,11 +181,10 @@ export class Game {
     const s = this.state;
     s.clock.day += 1;
 
-    // Afgrøder vokser kun, hvis de blev vandet i går.
     let neglected = 0;
     for (const p of s.plots) {
       if (!p.cropId) continue;
-      if (p.watered) p.daysGrown += 1;
+      if (p.watered) p.daysGrown += 1 + (p.fertilized ? balance.farming.fertilizedExtraGrowth : 0);
       else neglected += 1;
       p.watered = false;
     }
@@ -177,11 +195,18 @@ export class Game {
       );
     }
 
-    // Mistanke falder lidt hver dag, mere jo bedre omdømme.
     const decay = balance.suspicion.dailyDecayBase + s.reputation * balance.suspicion.dailyDecayPerReputation;
     this.addSuspicion(-decay, 'Hverdagen går sin gang (omdømme dæmper snak)');
 
+    maybeScheduleRaid(s.raid, s.clock.day, this.wealth(), s.suspicion.value, this.rng);
     this.events.emit('newDay', { day: s.clock.day });
+  }
+
+  /** Hvor fristende er gården for eventyrere? Guld + varernes værdi. */
+  wealth(): number {
+    let w = this.state.gold;
+    for (const [k, n] of Object.entries(this.state.inventory)) w += (ITEMS[k]?.price ?? 0) * n;
+    return w;
   }
 
   addSuspicion(amount: number, reason: string): void {
@@ -191,9 +216,15 @@ export class Game {
     if (crossed !== null) this.events.emit('threshold', { threshold: crossed });
   }
 
-  // ---- Spillerhandlinger. Returnerer en fejltekst eller null ved succes. ----
+  // ---- Landbrug ----
 
-  plant(plotIndex: number, cropId: string): string | null {
+  cycleSeed(): string {
+    const ids = Object.keys(CROPS);
+    this.state.seed_choice = ids[(ids.indexOf(this.state.seed_choice) + 1) % ids.length];
+    return this.state.seed_choice;
+  }
+
+  plant(plotIndex: number, cropId = this.state.seed_choice): string | null {
     const p = this.state.plots[plotIndex];
     const crop = CROPS[cropId];
     if (!p || !crop) return 'Ukendt mark eller afgrøde';
@@ -201,7 +232,7 @@ export class Game {
     if (p.cropId) return 'Marken er allerede tilsået';
     if (this.state.gold < crop.seedPrice) return 'Ikke råd til frø';
     this.state.gold -= crop.seedPrice;
-    Object.assign(p, { cropId, daysGrown: 0, watered: false });
+    Object.assign(p, freshPlot(), { cropId });
     return null;
   }
 
@@ -213,6 +244,17 @@ export class Game {
     return null;
   }
 
+  /** Gød en mark med svampekompost fra kælderen: vokser en dag ekstra pr. vanding. */
+  fertilize(plotIndex: number): string | null {
+    const p = this.state.plots[plotIndex];
+    if (!p?.cropId) return 'Plant noget først';
+    if (p.fertilized) return 'Allerede gødet';
+    if ((this.inv.compost ?? 0) < 1) return 'Ingen svampekompost – lav den ved en destillerkolbe';
+    this.inv.compost -= 1;
+    p.fertilized = true;
+    return null;
+  }
+
   isRipe(plotIndex: number): boolean {
     const p = this.state.plots[plotIndex];
     return !!p?.cropId && p.daysGrown >= CROPS[p.cropId].daysToGrow;
@@ -221,67 +263,202 @@ export class Game {
   harvest(plotIndex: number): string | null {
     const p = this.state.plots[plotIndex];
     if (!p?.cropId || !this.isRipe(plotIndex)) return 'Ikke moden endnu';
-    this.state.inventory[p.cropId] = (this.state.inventory[p.cropId] ?? 0) + 1;
-    Object.assign(p, { cropId: null, daysGrown: 0, watered: false });
+    this.inv[p.cropId] = (this.inv[p.cropId] ?? 0) + 1;
+    Object.assign(p, freshPlot());
     return null;
   }
 
-  /** Sælg en vare på torvet (behold evt. `keep` stk.). Ærligt landbrug giver omdømme; eksotiske varer giver mistanke. */
-  sell(cropId: string, keep = 0): string | null {
-    const n = Math.max(0, (this.state.inventory[cropId] ?? 0) - keep);
+  // ---- Handel ----
+
+  /** Sælg en vare (behold evt. `keep` stk.). Ærligt landbrug giver omdømme; eksotiske varer giver mistanke. */
+  sell(itemId: string, keep = ITEMS[itemId]?.keep ?? 0): string | null {
+    const item = ITEMS[itemId];
+    if (!item) return 'Ukendt vare';
+    const n = Math.max(0, (this.inv[itemId] ?? 0) - keep);
     if (n === 0) return 'Intet at sælge';
-    if (this.phase !== 'day') return 'Torvet er lukket';
-    const crop = CROPS[cropId];
-    this.state.inventory[cropId] -= n;
-    this.state.gold += n * crop.sellPrice;
-    this.state.reputation = clamp(this.state.reputation + n * crop.reputationOnSale);
-    this.events.emit('log', { text: `Solgte ${n} × ${crop.name} for ${n * crop.sellPrice} guld` });
-    if (crop.suspicionOnSale > 0) {
-      this.addSuspicion(n * crop.suspicionOnSale, `Solgte ${n} ${crop.name.toLowerCase()} – hvor dyrker man dem egentlig?`);
+    if (this.phase !== 'day') return 'Der er lukket';
+    this.inv[itemId] -= n;
+    const earned = n * item.price;
+    this.state.gold += earned;
+    this.state.stats.earned += earned;
+    this.state.reputation = clamp(this.state.reputation + n * item.reputation);
+    this.events.emit('log', { text: `Solgte ${n} × ${item.name} for ${earned} guld` });
+    if (item.suspicion > 0) {
+      this.addSuspicion(n * item.suspicion, `Solgte ${n} ${item.name.toLowerCase()} – hvor kommer de fra?`);
     }
     return null;
   }
 
-  /** Er NPC'en ude (efter sit dagsskema)? */
+  /** Hvad vil en køber tage imod lige nu? */
+  sellable(buyer: Buyer): Array<{ id: string; n: number; total: number }> {
+    return Object.values(ITEMS)
+      .filter((i) => i.buyer === buyer)
+      .map((i) => {
+        const n = Math.max(0, (this.inv[i.id] ?? 0) - (i.keep ?? 0));
+        return { id: i.id, n, total: n * i.price };
+      })
+      .filter((x) => x.n > 0);
+  }
+
+  sellAllTo(buyer: Buyer): number {
+    let total = 0;
+    for (const x of this.sellable(buyer)) {
+      if (this.sell(x.id) === null) total += x.total;
+    }
+    return total;
+  }
+
+  // ---- NPC'er ----
+
   isNpcOut(npcId: string): boolean {
     const n = NPCS[npcId];
     const h = this.state.clock.minute / 60;
     return !!n && h >= n.schedule.from && h < n.schedule.to;
   }
 
-  /** Tal med en NPC. Første samtale hver dag giver venskab og omdømme. */
+  /** Tal med en NPC. Første samtale hver dag giver omdømme. Handlende NPC'er køber dine varer. */
   talk(npcId: string): { name: string; line: string } {
     const def = NPCS[npcId];
     const s = this.state;
     const npc = (s.npcs[npcId] ??= { friendship: 0, lastTalkDay: 0, talks: 0 });
-    let pool: string[];
-    if (npc.talks === 0) pool = def.lines.first;
-    else if (s.suspicion.value >= 50) pool = def.lines.suspicious;
-    else if (s.suspicion.value >= 25) pool = def.lines.wary;
-    else pool = def.lines.calm;
-    const line = pool[npc.talks % pool.length];
+    const pick = (pool: string[]) => pool[npc.talks % pool.length];
+    let line: string;
+    if (npc.talks === 0) line = pick(def.lines.first);
+    else if (def.service === 'rumors' && s.raid.pending && s.raid.pending.day - s.clock.day <= 1) {
+      // Rygtet kommer dagen før eller samme dag.
+      const p = s.raid.pending;
+      const when = p.day === s.clock.day ? 'i nat' : 'i morgen nat';
+      line = pick(def.lines.rumor!).replace('{party}', capitalize(partyDescription(p.party))).replace('{when}', when);
+      p.known = true;
+    } else if (s.suspicion.value >= 50) line = pick(def.lines.suspicious);
+    else if (s.suspicion.value >= 25) line = pick(def.lines.wary);
+    else line = pick(def.lines.calm);
+
+    if (def.service === 'freja' || def.service === 'torben') {
+      const goods = this.sellable(def.service);
+      if (goods.length && npc.talks > 0) {
+        const total = this.sellAllTo(def.service);
+        line += `\n\n(Handlet: ${goods.map((g) => `${g.n} × ${ITEMS[g.id].name}`).join(', ')} for i alt ${total} guld.)`;
+      } else if (npc.talks > 0 && def.lines.nothing) line = pick(def.lines.nothing);
+    }
+
     npc.talks += 1;
     if (npc.lastTalkDay !== s.clock.day) {
       npc.lastTalkDay = s.clock.day;
       npc.friendship += 1;
       s.reputation = clamp(s.reputation + def.reputationPerDailyTalk);
-      this.events.emit('log', { text: `+${def.reputationPerDailyTalk} omdømme (en hyggelig snak med ${def.name})` });
+      this.events.emit('log', { text: `En hyggelig snak med ${def.name} (+omdømme)` });
     }
     return { name: def.name, line };
   }
 
-  /** Gå i seng: spring til næste morgen. */
+  /** Giv en gave (et græskar) til en NPC – dæmper mistanken. */
+  giveGift(npcId: string): string | null {
+    const S = balance.social;
+    if ((this.inv[S.giftItem] ?? 0) < 1) return `Du har intet ${ITEMS[S.giftItem].name.toLowerCase()} at give`;
+    this.inv[S.giftItem] -= 1;
+    this.state.reputation = clamp(this.state.reputation + S.giftReputation);
+    this.addSuspicion(S.giftSuspicion, `${NPCS[npcId].name} fik et flot græskar – sikke en flink landmand`);
+    return null;
+  }
+
+  /** Betal Astrid for at sprede et falsk rygte. */
+  buyRumor(): string | null {
+    const S = balance.social;
+    if (this.state.suspicion.value <= 0) return 'Ingen snak at kvæle';
+    if (this.state.gold < S.rumorCost) return `Det koster ${S.rumorCost} guld`;
+    this.state.gold -= S.rumorCost;
+    this.addSuspicion(S.rumorSuspicion, 'Astrid fortæller alle, at lyden om natten er grævlinger');
+    return null;
+  }
+
+  impCost(): number {
+    const imps = this.state.underworld.monsters.filter((m) => m.kind === 'imp').length;
+    return balance.underworld.impBaseCost + Math.max(0, imps - balance.underworld.startImps) * balance.underworld.impCostStep;
+  }
+
+  /** Lok en ny imp op gennem hjertet med en bunke guld. */
+  recruitImp(): string | null {
+    const uw = this.state.underworld;
+    const imps = uw.monsters.filter((m) => m.kind === 'imp').length;
+    if (imps >= balance.underworld.maxImps) return 'Hjertet kan ikke huse flere imps';
+    const cost = this.impCost();
+    if (this.state.gold < cost) return `En ny imp koster ${cost} guld`;
+    this.state.gold -= cost;
+    const m = spawn(uw, 'imp', this.rng);
+    this.events.emit('log', { text: `${m.name} kravler grinende op af hjertet. Velkommen!` });
+    return null;
+  }
+
   sleep(): string | null {
     const h = this.state.clock.minute / 60;
     if (h >= 6 && h < 18) return 'Det er for tidligt at gå i seng – folk ville undre sig';
+    if (this.state.raid.active) return 'Du kan ikke sove med eventyrere i kælderen!';
+    // Sov til morgen – men vågn, hvis et angreb begynder (kl. 23).
+    const pending = this.state.raid.pending;
+    const c = this.state.clock;
+    if (pending && pending.day === c.day && c.minute < 23 * 60 && c.minute >= 18 * 60) {
+      this.advance(23 * 60 - c.minute);
+      return null;
+    }
     this.advanceToNextMorning();
     return null;
+  }
+
+  // ---- Kælderen: byggeri og fælder ----
+
+  buildBench(cell: number): string | null {
+    const err = buildBench(this.state.underworld, cell, this.state.gold);
+    if (!err) this.state.gold -= balance.underworld.benchCost;
+    return err;
+  }
+
+  removeBench(cell: number): boolean {
+    const ok = removeBench(this.state.underworld, cell);
+    if (ok) this.state.gold += Math.floor(balance.underworld.benchCost / 2);
+    return ok;
+  }
+
+  /** Skift opskrift på en kolbe: Eliksir → Kompost → Slukket. */
+  cycleRecipe(cell: number): string | null {
+    const b = benchAt(this.state.underworld, cell);
+    if (!b) return null;
+    if (b.paid) return 'Kolben er midt i en portion – vent til den er færdig';
+    const order: Array<string | null> = [...RECIPE_ORDER, null];
+    b.recipe = order[(order.indexOf(b.recipe) + 1) % order.length];
+    return null;
+  }
+
+  placeTrap(cell: number, type: 'spore' | 'vine'): string | null {
+    const cost = TRAPS[type].cost;
+    for (const [k, n] of Object.entries(cost)) {
+      const have = k === 'gold' ? this.state.gold : (this.inv[k] ?? 0);
+      if (have < n) return `${TRAPS[type].name} kræver ${n} ${k === 'gold' ? 'guld' : ITEMS[k].name.toLowerCase()}`;
+    }
+    const err = placeTrap(this.state.underworld, cell, type);
+    if (err) return err;
+    for (const [k, n] of Object.entries(cost)) {
+      if (k === 'gold') this.state.gold -= n;
+      else this.inv[k] -= n;
+    }
+    return null;
+  }
+
+  /** Fjern en fælde og få halvdelen af prisen tilbage. */
+  removeTrap(cell: number): boolean {
+    const t = removeTrap(this.state.underworld, cell);
+    if (!t) return false;
+    for (const [k, n] of Object.entries(TRAPS[t.type].cost)) {
+      const back = Math.floor(n / 2);
+      if (k === 'gold') this.state.gold += back;
+      else this.inv[k] = (this.inv[k] ?? 0) + back;
+    }
+    return true;
   }
 
   // ---- Gem / indlæs ----
 
   save(): string {
-    // Gem RNG-tilstanden med, så et indlæst spil fortsætter præcis som før.
     return JSON.stringify({ ...this.state, seed: this.rng.state });
   }
 
@@ -290,4 +467,8 @@ export class Game {
     if (state.version !== 1) throw new Error(`Ukendt gemt version: ${state.version}`);
     return new Game(migrate(state));
   }
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

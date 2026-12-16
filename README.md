@@ -25,20 +25,34 @@ npm run build    # bygger til dist/
 
 ## Styring
 
-Overalt: Piletaster/WASD: gå · E/mellemrum: handling · Tab: hvorfor mistanke? · P: pause · 1/2/3: tidshastighed · F9: nyt spil
+**Overalt:** WASD/piletaster: gå · E/mellemrum: handling · Tab: hvorfor mistanke? · P: pause · 1/2/3: tidshastighed · F9: nyt spil
 
-Ved salgsboden: E sælger kartofler, F sælger svampe (5 gemmes altid til monstrene).
+**På overfladen:** Q: skift frø (kartoffel/græskar) · F ved Henrik: giv et græskar · F ved Astrid: køb et falsk rygte.
+Salgsboden tager kartofler, græskar og svampe. Apotekeren Freja køber eliksirer og søvnsvampe, smeden Torben køber krystaller og heltevåben – bare tal med dem.
 
-I kælderen: G + klik/træk: markér klippe til udgravning · K + klik/træk: svampegulv · M: vis fugt · Esc: intet værktøj · E ved stigen: op
+**I kælderen:** G: grav · K: svampekammer · B: destillerkolbe (klik igen for at skifte opskrift) · T: spore-mine · V: slyngplante · X: fjern · M: vis fugt.
+E ved hjertet: lok en ny imp op · E ved en kolbe: skift opskrift · E ved stigen: op.
+
+## Opbygning
+
+- `src/sim/` – ren spillogik, ingen Phaser:
+  - `game.ts` – spiltilstand, landbrug, handel, NPC'er, gem/indlæs
+  - `underworld.ts` – grid, fugt, jobkø, monstre (sult, humør, løn, kamp), destillerkolber, fælder
+  - `raids.ts` – varslede angreb, helte-AI, Catch & Release
+  - `items.ts`, `clock.ts`, `suspicion.ts`, `rng.ts`, `events.ts`
+- `src/data/` – al balancering i JSON (afgrøder, varer, opskrifter, monstre, helte, fælder, NPC'er, tal).
+- `src/world/` – kortet over gården og Solbakke (ét tegn pr. felt).
+- `src/scenes/` – Phaser-scener: Boot, Surface, Underworld og UI (HUD, dialog, driver tiden).
+- `tools/make_art.py` – genererer den midlertidige 32×32-pixelart i `public/assets/`.
+- `scripts/simulate.ts` – headless simulation til balancering.
 
 ## Status
 
-- **Trin 1 ✔** Sim-kerne: ur, faser, kartofler, mistanke med årsager, omdømme, gem/indlæs.
-- **Trin 2 ✔** Overfladen: 32×32-pixelart, gården med 12 marker, sti til torvet, salgsbod,
-  Borgmester Henrik med dagsskema og dialog, der skifter tone med mistanken, seng, nat-mørke.
-
-- **Trin 3 ✔** Underverdenen bag lemmen: markér klippe, imps graver (om dagen giver det mistanke),
-  svampekammer der vokser bedst ved vandårer, Imp og Myconid med jobkø, sult, humør og strejke.
-  Myconid flytter selv ind, når kammeret er stort og fugtigt nok. Svampe kan sælges, men giver mistanke.
-
-Næste: trin 4 – produktionskæde: svampe → Dybdesøvns-eliksir.
+- **Trin 1 ✔** Sim-kerne: ur, faser, mistanke med årsager, omdømme, gem/indlæs.
+- **Trin 2 ✔** Overfladen: gården, torvet, Borgmester Henrik, dag/nat.
+- **Trin 3 ✔** Underverdenen: udgravning, svampekammer, fugt, Imp og Myconid med jobkø, sult og humør.
+- **Trin 4 ✔** Produktion: krystalårer, søvnsvampe (muterer nær Myconid), destillerkolber med opskrifter
+  (Dybdesøvns-eliksir i sølv/guld/obsidian, svampekompost), kompost gøder markerne, græskar, løn til monstrene,
+  rekruttering af imps, Apotekeren Freja og Smeden Torben.
+- **Trin 5 ✔** Angreb: Kroejer Astrid fortæller rygter, helte (kriger og tyv) kommer kl. 23, spore-miner og
+  slyngplanter, monstre kæmper og binder sovende helte, Catch & Release ved daggry, morgenrapport.

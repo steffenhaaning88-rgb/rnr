@@ -4,20 +4,13 @@
     "name": "Kartoffel",
     "daysToGrow": 4,
     "seedPrice": 10,
-    "sellPrice": 28,
-    "reputationOnSale": 1,
-    "note": "Alibi-afgrøde: kedelig, ærlig og god for omdømmet.",
-    "suspicionOnSale": 0
+    "note": "Alibi-afgrøde: kedelig, ærlig og god for omdømmet."
   },
   {
-    "id": "mushroom",
-    "name": "Svampe",
-    "daysToGrow": 0,
-    "seedPrice": 0,
-    "sellPrice": 16,
-    "reputationOnSale": 0,
-    "suspicionOnSale": 0.4,
-    "underground": true,
-    "note": "Dyrket i svampekammeret. Lidt for eksotisk til torvet."
+    "id": "pumpkin",
+    "name": "Græskar",
+    "daysToGrow": 8,
+    "seedPrice": 35,
+    "note": "Langsom, men byens stolthed – giver meget omdømme."
   }
 ]

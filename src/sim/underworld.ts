@@ -1,44 +1,52 @@
 import monstersData from '../data/monsters.json';
 import balance from '../data/balance.json';
+import { RECIPES, TRAPS } from './items';
 import { Rng } from './rng';
 
 /**
- * Underverdenen: et grid af celler, monstre med en jobkø, sult og humør.
- * Ren logik – kender intet til Phaser. Tikker én gang pr. spilminut.
+ * Underverdenen: et grid af celler, monstre med en jobkø, sult, humør og løn,
+ * værksteder (destillerkolber) og fælder. Ren logik – kender intet til Phaser.
+ * Tikker én gang pr. spilminut.
  *
- * Celler:  B grundfjeld · # klippe · . gulv · f svampegulv · H dungeon-hjerte · L stige · ~ vandåre
+ * Celler:  B grundfjeld · # klippe · c krystalåre · . gulv · f svampegulv · H dungeon-hjerte
+ *          L stige · ~ vandåre · k destillerkolbe
  */
 export const UW_W = 36;
 export const UW_H = 24;
 
-export type Cell = 'B' | '#' | '.' | 'f' | 'H' | 'L' | '~';
+export type Cell = 'B' | '#' | 'c' | '.' | 'f' | 'H' | 'L' | '~' | 'k';
 
 export interface MonsterDef {
   id: string;
   name: string;
   minutesPerCell: number;
-  jobs: Array<'harvest' | 'dig' | 'tend'>;
+  jobs: Array<'harvest' | 'dig' | 'tend' | 'craft'>;
   diet: string;
   hungerPerHour: number;
   eatAt: number;
+  wage: number;
   digMinutes?: number;
   harvestMinutes?: number;
   tendMinutes?: number;
-  aura?: { growth: number; radius: number };
+  hp: number;
+  damagePerMinute: number;
+  fightsBelowMood?: number;
+  spores?: { radius: number; sleepMinutes: number; cooldown: number };
+  aura?: { growth: number; radius: number; mutation: number };
   prefers?: { humidity: [number, number] };
   attractedBy?: { fungusCells: number; minHumidity: number };
   names: string[];
 }
 
 export const MONSTERS: Record<string, MonsterDef> = Object.fromEntries(
-  (monstersData as MonsterDef[]).map((m) => [m.id, m]),
+  (monstersData as unknown as MonsterDef[]).map((m) => [m.id, m]),
 );
 
-export type TaskType = 'dig' | 'harvest' | 'tend' | 'eat' | 'wander';
+export type TaskType = 'dig' | 'harvest' | 'tend' | 'eat' | 'wander' | 'craft' | 'fight' | 'bind';
 
 export interface Task {
   type: TaskType;
-  /** Cellen, opgaven handler om (klippen der graves, svampen der høstes …). */
+  /** Cellen (eller helte-uid ved fight/bind), opgaven handler om. */
   target: number;
   /** 'go' = på vej · 'work' = arbejder · 'return' = bærer varer hjem til hjertet */
   stage: 'go' | 'work' | 'return';
@@ -50,21 +58,65 @@ export interface Monster {
   kind: string;
   name: string;
   cell: number;
-  /** Forrige celle og fremdrift 0–1 mod den nuværende – bruges kun til glidende tegning. */
   from: number;
+  /** Fremdrift 0–1 mod næste celle på stien – bruges til glidende tegning. */
   step: number;
   path: number[];
   task: Task | null;
   hunger: number;
   mood: number;
   striking: boolean;
+  hp: number;
+  /** Slået bevidstløs under et angreb – kommer sig ved daggry. */
+  ko: boolean;
+  sporeCooldown: number;
+}
+
+export interface Bench {
+  cell: number;
+  recipe: string | null;
+  /** Minutter tilbage af den igangværende portion (0 = ingen i gang). */
+  progress: number;
+  /** Er råvarerne til den igangværende portion allerede betalt? */
+  paid: boolean;
+}
+
+export interface Trap {
+  cell: number;
+  type: 'spore' | 'vine';
+}
+
+export interface Hero {
+  uid: number;
+  kind: string;
+  name: string;
+  cell: number;
+  from: number;
+  step: number;
+  path: number[];
+  hp: number;
+  maxHp: number;
+  asleep: number;
+  rooted: number;
+  /** Bundet af imps, mens han sov – sættes ud i skoven ved daggry. */
+  bound: boolean;
+  beaten: boolean;
+  escaped: boolean;
+  fleeing: boolean;
+  loot: Record<string, number>;
+  goldTaken: number;
 }
 
 export interface UnderworldState {
-  cells: string; // UW_W * UW_H tegn
-  marks: number[]; // celler markeret til udgravning
-  mushrooms: Record<number, number>; // svampegulv → vækst 0..1 (1 = moden)
+  cells: string;
+  marks: number[];
+  mushrooms: Record<number, number>;
+  /** Svampe, der er muteret til søvnsvampe (sat når de modner nær en Myconid). */
+  mutant: Record<number, boolean>;
   monsters: Monster[];
+  benches: Bench[];
+  traps: Trap[];
+  heroes: Hero[];
   nextUid: number;
 }
 
@@ -72,14 +124,19 @@ export interface UwContext {
   rng: Rng;
   isDay: () => boolean;
   hour: () => number;
-  stock: () => number;
-  changeStock: (n: number) => void;
+  inv: () => Record<string, number>;
+  gold: () => number;
+  changeGold: (n: number) => void;
   log: (text: string) => void;
   suspicion: (amount: number, reason: string) => void;
 }
 
 export const idx = (x: number, y: number) => y * UW_W + x;
 export const xy = (i: number) => ({ x: i % UW_W, y: Math.floor(i / UW_W) });
+export const dist = (a: number, b: number) => {
+  const p = xy(a), q = xy(b);
+  return Math.abs(p.x - q.x) + Math.abs(p.y - q.y);
+};
 
 const WALKABLE = new Set(['.', 'f', 'L']);
 
@@ -94,19 +151,37 @@ export function newUnderworld(rng: Rng): UnderworldState {
   // Vandårer giver fugt – her trives svampene.
   for (const [x, y] of [[13, 9], [14, 9], [14, 10], [15, 10], [15, 11], [24, 5], [25, 5], [25, 6], [9, 17], [10, 17], [10, 18], [28, 16], [29, 16]])
     set(x, y, '~');
-  const uw: UnderworldState = { cells: g.join(''), marks: [], mushrooms: {}, monsters: [], nextUid: 1 };
+  // Krystalårer – tørre steder, gode til destillation.
+  for (const [x, y] of [[9, 2], [10, 2], [10, 3], [5, 9], [6, 9], [5, 10], [20, 3], [21, 3], [20, 13], [21, 13], [21, 14], [31, 10], [32, 10], [32, 11], [17, 20], [18, 20], [3, 15], [26, 20]])
+    set(x, y, 'c');
+  const uw: UnderworldState = {
+    cells: g.join(''), marks: [], mushrooms: {}, mutant: {}, monsters: [], benches: [], traps: [], heroes: [], nextUid: 1,
+  };
   for (let i = 0; i < balance.underworld.startImps; i++) spawn(uw, 'imp', rng);
   return uw;
+}
+
+/** Fylder felter ud, som ældre gemte spil mangler. */
+export function migrateUnderworld(uw: UnderworldState): void {
+  uw.mutant ??= {};
+  uw.benches ??= [];
+  uw.traps ??= [];
+  uw.heroes ??= [];
+  for (const m of uw.monsters) {
+    m.hp ??= MONSTERS[m.kind].hp;
+    m.ko ??= false;
+    m.sporeCooldown ??= 0;
+  }
 }
 
 export const cellAt = (uw: UnderworldState, i: number) => uw.cells[i] as Cell;
 export const isWalkable = (uw: UnderworldState, i: number) => WALKABLE.has(uw.cells[i]);
 
-function setCell(uw: UnderworldState, i: number, c: Cell): void {
+export function setCell(uw: UnderworldState, i: number, c: Cell): void {
   uw.cells = uw.cells.slice(0, i) + c + uw.cells.slice(i + 1);
 }
 
-function neighbors(i: number): number[] {
+export function neighbors(i: number): number[] {
   const { x, y } = xy(i);
   const out: number[] = [];
   if (x > 0) out.push(i - 1);
@@ -118,6 +193,10 @@ function neighbors(i: number): number[] {
 
 export function heartCell(uw: UnderworldState): number {
   return uw.cells.indexOf('H');
+}
+
+export function ladderCell(uw: UnderworldState): number {
+  return uw.cells.indexOf('L');
 }
 
 // ---------- fugt (mikroklima) ----------
@@ -132,12 +211,8 @@ export function humidity(uw: UnderworldState): Float32Array {
   if (humidityCache?.key === key) return humidityCache.values;
   const values = new Float32Array(uw.cells.length);
   for (let i = 0; i < values.length; i++) {
-    const { x, y } = xy(i);
     let best = 99;
-    for (const w of water) {
-      const p = xy(w);
-      best = Math.min(best, Math.abs(p.x - x) + Math.abs(p.y - y));
-    }
+    for (const w of water) best = Math.min(best, dist(i, w));
     values[i] = Math.max(0, 1 - best / 6);
   }
   humidityCache = { key, values };
@@ -147,7 +222,8 @@ export function humidity(uw: UnderworldState): Float32Array {
 // ---------- spillerens ordrer ----------
 
 export function toggleMark(uw: UnderworldState, i: number): boolean {
-  if (cellAt(uw, i) !== '#') return false;
+  const c = cellAt(uw, i);
+  if (c !== '#' && c !== 'c') return false;
   const at = uw.marks.indexOf(i);
   if (at >= 0) uw.marks.splice(at, 1);
   else uw.marks.push(i);
@@ -157,7 +233,7 @@ export function toggleMark(uw: UnderworldState, i: number): boolean {
 /** Gør et gulvfelt til svampegulv (eller tilbage). */
 export function toggleFungus(uw: UnderworldState, i: number): boolean {
   const c = cellAt(uw, i);
-  if (c === '.') {
+  if (c === '.' && !trapAt(uw, i)) {
     setCell(uw, i, 'f');
     uw.mushrooms[i] = 0;
     return true;
@@ -165,9 +241,52 @@ export function toggleFungus(uw: UnderworldState, i: number): boolean {
   if (c === 'f') {
     setCell(uw, i, '.');
     delete uw.mushrooms[i];
+    delete uw.mutant[i];
     return true;
   }
   return false;
+}
+
+export function trapAt(uw: UnderworldState, i: number): Trap | undefined {
+  return uw.traps.find((t) => t.cell === i);
+}
+
+export function benchAt(uw: UnderworldState, i: number): Bench | undefined {
+  return uw.benches.find((b) => b.cell === i);
+}
+
+/** Byg en destillerkolbe på et gulvfelt. Returnerer en fejltekst eller null. */
+export function buildBench(uw: UnderworldState, i: number, gold: number): string | null {
+  if (cellAt(uw, i) !== '.') return 'Kolben skal stå på almindeligt gulv';
+  if (trapAt(uw, i)) return 'Der står en fælde';
+  if (uw.monsters.some((m) => m.cell === i) || uw.heroes.some((h) => h.cell === i)) return 'Der står nogen i vejen';
+  if (gold < balance.underworld.benchCost) return `En destillerkolbe koster ${balance.underworld.benchCost} guld`;
+  setCell(uw, i, 'k');
+  uw.benches.push({ cell: i, recipe: null, progress: 0, paid: false });
+  return null;
+}
+
+export function removeBench(uw: UnderworldState, i: number): boolean {
+  if (cellAt(uw, i) !== 'k') return false;
+  setCell(uw, i, '.');
+  uw.benches = uw.benches.filter((b) => b.cell !== i);
+  return true;
+}
+
+/** Læg en fælde. Betaling håndteres af kalderen. */
+export function placeTrap(uw: UnderworldState, i: number, type: Trap['type']): string | null {
+  const c = cellAt(uw, i);
+  if (c !== '.' && c !== 'f') return 'Fælder skal ligge på gulvet';
+  if (trapAt(uw, i)) return 'Der ligger allerede en fælde';
+  uw.traps.push({ cell: i, type });
+  return null;
+}
+
+export function removeTrap(uw: UnderworldState, i: number): Trap | null {
+  const t = trapAt(uw, i);
+  if (!t) return null;
+  uw.traps = uw.traps.filter((x) => x !== t);
+  return t;
 }
 
 export function fungusStats(uw: UnderworldState): { cells: number; humidity: number } {
@@ -190,7 +309,7 @@ export function spawn(uw: UnderworldState, kind: string, rng: Rng): Monster {
   const start = neighbors(heartCell(uw)).find((n) => isWalkable(uw, n)) ?? heartCell(uw);
   const m: Monster = {
     uid: uw.nextUid++, kind, name, cell: start, from: start, step: 1, path: [], task: null,
-    hunger: Math.floor(rng.next() * 20), mood: 80, striking: false,
+    hunger: Math.floor(rng.next() * 20), mood: 80, striking: false, hp: def.hp, ko: false, sporeCooldown: 0,
   };
   uw.monsters.push(m);
   return m;
@@ -200,8 +319,8 @@ export function workFactor(m: Monster): number {
   return 0.4 + (0.6 * m.mood) / 100;
 }
 
-/** Bredde-først-søgning fra en celle over gulv. Returnerer forrige-celle-kort. */
-function bfs(uw: UnderworldState, start: number): Int32Array {
+/** Bredde-først-søgning fra en celle over gulv. Returnerer forrige-celle-kort (-2 = ikke nået). */
+export function bfs(uw: UnderworldState, start: number): Int32Array {
   const prev = new Int32Array(uw.cells.length).fill(-2);
   prev[start] = -1;
   const q = [start];
@@ -216,17 +335,15 @@ function bfs(uw: UnderworldState, start: number): Int32Array {
   return prev;
 }
 
-function pathTo(prev: Int32Array, goal: number): number[] {
+export function pathTo(prev: Int32Array, goal: number): number[] {
+  if (prev[goal] === -2) return [];
   const out: number[] = [];
-  for (let c = goal; prev[c] !== -1; c = prev[c]) {
-    if (prev[c] === -2) return [];
-    out.unshift(c);
-  }
+  for (let c = goal; prev[c] !== -1; c = prev[c]) out.unshift(c);
   return out;
 }
 
-/** Nærmeste nåbare gulvcelle ved siden af målet (til at grave eller spise ved hjertet). */
-function standNextTo(uw: UnderworldState, prev: Int32Array, target: number): number | null {
+/** Nærmeste nåbare gulvcelle ved siden af målet. */
+export function standNextTo(prev: Int32Array, target: number): number | null {
   let best: number | null = null, bestLen = Infinity;
   for (const n of neighbors(target)) {
     if (prev[n] === -2) continue;
@@ -243,16 +360,42 @@ function claimed(uw: UnderworldState, type: TaskType, target: number): boolean {
   return uw.monsters.some((m) => m.task?.type === type && m.task.target === target);
 }
 
+function hasInputs(inv: Record<string, number>, inputs: Record<string, number>): boolean {
+  return Object.entries(inputs).every(([k, n]) => (inv[k] ?? 0) >= n);
+}
+
+export const activeHeroes = (uw: UnderworldState) => uw.heroes.filter((h) => !h.beaten && !h.escaped);
+
 function chooseTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
   const def = MONSTERS[m.kind];
   const prev = bfs(uw, m.cell);
+  const inv = ctx.inv();
   const go = (type: TaskType, target: number, stand: number, time: number) => {
     m.task = { type, target, stage: 'go', timeLeft: time };
     m.path = pathTo(prev, stand);
   };
 
-  if (m.hunger >= def.eatAt && ctx.stock() > 0) {
-    const stand = standNextTo(uw, prev, heartCell(uw));
+  // Forsvar går forud for alt andet, hvis humøret er til det.
+  const heroes = activeHeroes(uw);
+  if (heroes.length && def.damagePerMinute > 0 && m.mood >= (def.fightsBelowMood ?? 0) && !m.striking) {
+    let best: Hero | null = null, bestLen = Infinity;
+    for (const h of heroes) {
+      if (h.bound) continue;
+      const stand = h.asleep > 0 ? standNextTo(prev, h.cell) : standNextTo(prev, h.cell);
+      if (stand === null && dist(m.cell, h.cell) > 1) continue;
+      const len = dist(m.cell, h.cell);
+      if (len < bestLen && len <= 10) [best, bestLen] = [h, len];
+    }
+    if (best) {
+      // Sovende helte bindes (ikke-dødeligt), vågne angribes.
+      const type: TaskType = best.asleep > 0 ? 'bind' : 'fight';
+      const stand = dist(m.cell, best.cell) <= 1 ? m.cell : standNextTo(prev, best.cell)!;
+      return go(type, best.uid, stand, type === 'bind' ? 20 : 9999);
+    }
+  }
+
+  if (m.hunger >= def.eatAt && (inv[def.diet] ?? 0) > 0) {
+    const stand = standNextTo(prev, heartCell(uw));
     if (stand !== null) return go('eat', heartCell(uw), stand, 10);
   }
   if (m.striking) return;
@@ -268,16 +411,26 @@ function chooseTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
       }
       if (best >= 0) return go('harvest', best, best, def.harvestMinutes ?? 10);
     }
+    if (job === 'craft') {
+      for (const b of uw.benches) {
+        if (!b.recipe || claimed(uw, 'craft', b.cell)) continue;
+        const r = RECIPES[b.recipe];
+        if (!b.paid && !hasInputs(inv, r.inputs)) continue;
+        const stand = standNextTo(prev, b.cell);
+        if (stand === null) continue;
+        return go('craft', b.cell, stand, 0);
+      }
+    }
     if (job === 'dig') {
       let best = -1, stand = -1, bestLen = Infinity;
       for (const t of uw.marks) {
         if (claimed(uw, 'dig', t)) continue;
-        const s = standNextTo(uw, prev, t);
+        const s = standNextTo(prev, t);
         if (s === null) continue;
         const len = pathTo(prev, s).length;
         if (len < bestLen) [best, stand, bestLen] = [t, s, len];
       }
-      if (best >= 0) return go('dig', best, stand, def.digMinutes ?? 60);
+      if (best >= 0) return go('dig', best, stand, (def.digMinutes ?? 60) * (cellAt(uw, best) === 'c' ? 1.5 : 1));
     }
     if (job === 'tend') {
       const options = Object.keys(uw.mushrooms).map(Number).filter((i) => prev[i] !== -2 && !claimed(uw, 'tend', i));
@@ -289,53 +442,151 @@ function chooseTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
   }
   // Intet at lave: slentre lidt rundt.
   const near: number[] = [];
-  for (let i = 0; i < uw.cells.length; i++) if (prev[i] >= -1 && pathTo(prev, i).length <= 4) near.push(i);
+  for (let i = 0; i < uw.cells.length; i++) if (prev[i] !== -2 && dist(i, m.cell) <= 4) near.push(i);
   if (near.length) go('wander', -1, near[Math.floor(ctx.rng.next() * near.length)], 20 + ctx.rng.next() * 40);
 }
 
-function taskStillValid(uw: UnderworldState, t: Task): boolean {
-  if (t.type === 'dig') return cellAt(uw, t.target) === '#' && uw.marks.includes(t.target);
+function taskStillValid(uw: UnderworldState, m: Monster): boolean {
+  const t = m.task!;
+  if (t.type === 'dig') return (cellAt(uw, t.target) === '#' || cellAt(uw, t.target) === 'c') && uw.marks.includes(t.target);
   if (t.type === 'harvest' && t.stage !== 'return') return (uw.mushrooms[t.target] ?? 0) >= 1;
   if (t.type === 'tend') return cellAt(uw, t.target) === 'f';
+  if (t.type === 'craft') return !!benchAt(uw, t.target)?.recipe;
+  if (t.type === 'fight' || t.type === 'bind') {
+    const h = uw.heroes.find((x) => x.uid === t.target);
+    if (!h || h.beaten || h.escaped || h.bound) return false;
+    if (t.type === 'fight' && h.asleep > 0) return false;
+    if (t.type === 'bind' && h.asleep <= 0) return false;
+    // Helten har flyttet sig: find ham igen.
+    if (m.path.length === 0 && dist(m.cell, h.cell) > 1) return false;
+    return true;
+  }
   return true;
 }
 
 function finishTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
   const t = m.task!;
-  const def = MONSTERS[m.kind];
+  const inv = ctx.inv();
   switch (t.type) {
-    case 'dig':
+    case 'dig': {
+      const crystal = cellAt(uw, t.target) === 'c';
       setCell(uw, t.target, '.');
       uw.marks = uw.marks.filter((i) => i !== t.target);
+      if (crystal) {
+        inv.crystal = (inv.crystal ?? 0) + 2;
+        ctx.log(`${m.name} fandt 2 krystaller`);
+      }
       if (ctx.isDay()) ctx.suspicion(balance.suspicion.digByDayAmount, 'Rystelser fra jorden ved højlys dag');
       break;
+    }
     case 'harvest': {
+      const item = uw.mutant[t.target] ? 'sleepcap' : 'mushroom';
       uw.mushrooms[t.target] = 0;
-      // Bær svampen hjem til hjertet.
-      const stand = standNextTo(uw, bfs(uw, m.cell), heartCell(uw));
+      delete uw.mutant[t.target];
+      const prev = bfs(uw, m.cell);
+      const stand = standNextTo(prev, heartCell(uw));
       if (stand !== null) {
-        m.task = { ...t, stage: 'return', timeLeft: 0 };
-        m.path = pathTo(bfs(uw, m.cell), stand);
+        m.task = { ...t, stage: 'return', timeLeft: 0, target: item === 'sleepcap' ? -2 : -1 };
+        m.path = pathTo(prev, stand);
         return;
       }
-      ctx.changeStock(1);
+      inv[item] = (inv[item] ?? 0) + 1;
       break;
     }
-    case 'eat':
-      if (ctx.stock() > 0) {
-        ctx.changeStock(-1);
+    case 'eat': {
+      const diet = MONSTERS[m.kind].diet;
+      if ((inv[diet] ?? 0) > 0) {
+        inv[diet] -= 1;
         m.hunger = Math.max(0, m.hunger - 60);
       }
       break;
+    }
+    case 'bind': {
+      const h = uw.heroes.find((x) => x.uid === t.target);
+      if (h && h.asleep > 0) {
+        h.bound = true;
+        h.path = [];
+        ctx.log(`${m.name} har bundet ${h.name}, mens han sov`);
+      }
+      break;
+    }
   }
-  void def;
   m.task = null;
 }
 
+/** Arbejde ved destillerkolben: betal råvarer, arbejd, lever produktet. */
+function workBench(uw: UnderworldState, m: Monster, ctx: UwContext): void {
+  const b = benchAt(uw, m.task!.target);
+  if (!b?.recipe) {
+    m.task = null;
+    return;
+  }
+  const r = RECIPES[b.recipe];
+  const inv = ctx.inv();
+  if (!b.paid) {
+    if (!hasInputs(inv, r.inputs)) {
+      m.task = null;
+      return;
+    }
+    for (const [k, n] of Object.entries(r.inputs)) inv[k] -= n;
+    b.paid = true;
+    b.progress = r.minutes;
+  }
+  b.progress -= workFactor(m);
+  if (b.progress > 0) return;
+
+  let out = r.output;
+  if (r.quality) {
+    // Kvalitet: glade arbejdere og tør luft giver de fineste eliksirer.
+    const score = (m.mood / 100) * 0.7 + (1 - humidity(uw)[b.cell]) * 0.3;
+    const q = score >= 0.85 ? 3 : score >= 0.6 ? 2 : 1;
+    out = `${r.output}_${q}`;
+  }
+  inv[out] = (inv[out] ?? 0) + r.count;
+  b.paid = false;
+  b.progress = 0;
+  m.task = null;
+  ctx.log(`${m.name} har lavet ${r.count > 1 ? r.count + ' × ' : ''}${r.name}${r.quality ? ` (${['', 'sølv', 'guld', 'obsidian'][Number(out.slice(-1))]})` : ''}`);
+}
+
+function fightHero(uw: UnderworldState, m: Monster): void {
+  const h = uw.heroes.find((x) => x.uid === m.task!.target);
+  if (!h) {
+    m.task = null;
+    return;
+  }
+  if (dist(m.cell, h.cell) > 1) {
+    m.task = null;
+    return;
+  }
+  const def = MONSTERS[m.kind];
+  const armor = HERO_ARMOR[h.kind] ?? 0;
+  h.hp -= def.damagePerMinute * (1 - armor) * workFactor(m);
+}
+
+/** Udfyldes af raids.ts, så underverdenen kan kende heltenes rustning uden en cirkulær import. */
+export const HERO_ARMOR: Record<string, number> = {};
+
 function tickMonster(uw: UnderworldState, m: Monster, ctx: UwContext, minuteOfHour: number): void {
+  if (m.ko) return;
   const def = MONSTERS[m.kind];
 
-  // Bevægelse
+  // Myconid-sporer: lægger nærliggende vågne helte til at sove.
+  if (def.spores) {
+    if (m.sporeCooldown > 0) m.sporeCooldown--;
+    else {
+      const targets = activeHeroes(uw).filter((h) => h.asleep <= 0 && !h.bound && dist(h.cell, m.cell) <= def.spores!.radius);
+      if (targets.length) {
+        for (const h of targets) {
+          h.asleep = def.spores.sleepMinutes;
+          h.path = [];
+        }
+        m.sporeCooldown = def.spores.cooldown;
+        ctx.log(`${m.name} pustede søvnsporer på ${targets.map((h) => h.name).join(' og ')}`);
+      }
+    }
+  }
+
   if (m.path.length) {
     m.step += 1 / def.minutesPerCell;
     if (m.step >= 1) {
@@ -354,26 +605,31 @@ function tickMonster(uw: UnderworldState, m: Monster, ctx: UwContext, minuteOfHo
   m.step = 1;
 
   if (!m.task) {
-    // Vælg ikke nyt job hvert minut – det er dyrt og ser nervøst ud.
-    if ((minuteOfHour + m.uid * 7) % 5 === 0) chooseTask(uw, m, ctx);
+    const urgent = activeHeroes(uw).length > 0;
+    if (urgent || (minuteOfHour + m.uid * 7) % 5 === 0) chooseTask(uw, m, ctx);
     return;
   }
-  if (!taskStillValid(uw, m.task)) {
+  if (!taskStillValid(uw, m)) {
     m.task = null;
     return;
   }
   if (m.task.stage === 'return') {
-    ctx.changeStock(1);
+    const item = m.task.target === -2 ? 'sleepcap' : 'mushroom';
+    const inv = ctx.inv();
+    inv[item] = (inv[item] ?? 0) + 1;
     m.task = null;
     return;
   }
   m.task.stage = 'work';
+  if (m.task.type === 'craft') return workBench(uw, m, ctx);
+  if (m.task.type === 'fight') return fightHero(uw, m);
   m.task.timeLeft -= m.task.type === 'wander' || m.task.type === 'eat' ? 1 : workFactor(m);
   if (m.task.timeLeft <= 0) finishTask(uw, m, ctx);
 }
 
 function hourly(uw: UnderworldState, ctx: UwContext): void {
   const h = humidity(uw);
+  const hour = ctx.hour();
   for (const m of uw.monsters) {
     const def = MONSTERS[m.kind];
     m.hunger = Math.min(100, m.hunger + def.hungerPerHour);
@@ -388,8 +644,32 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
     m.striking = strike;
   }
 
+  // Lønningsdag ved skumring (kl. 18).
+  if (hour === 18 && uw.monsters.length) {
+    const total = uw.monsters.reduce((s, m) => s + MONSTERS[m.kind].wage, 0);
+    if (ctx.gold() >= total) {
+      ctx.changeGold(-total);
+      for (const m of uw.monsters) m.mood = Math.min(100, m.mood + 2);
+      ctx.log(`Lønningsdag: ${total} guld til monstrene`);
+    } else {
+      for (const m of uw.monsters) m.mood = Math.max(0, m.mood - balance.underworld.unpaidMoodLoss);
+      ctx.log(`Ingen løn i dag (${total} guld mangler) – monstrene surmuler`);
+    }
+  }
+
+  // Daggry: de bevidstløse kommer sig.
+  if (hour === 6) {
+    for (const m of uw.monsters) {
+      if (m.ko) {
+        m.ko = false;
+        m.hp = MONSTERS[m.kind].hp;
+        m.mood = Math.max(0, m.mood - balance.underworld.koMoodLoss);
+      } else m.hp = Math.min(MONSTERS[m.kind].hp, m.hp + 10);
+    }
+  }
+
   // Ved midnat: tiltrækkes nye monstre af de rette rum?
-  if (ctx.hour() === 0) {
+  if (hour === 0) {
     for (const def of Object.values(MONSTERS)) {
       const a = def.attractedBy;
       if (!a || uw.monsters.some((m) => m.kind === def.id)) continue;
@@ -402,23 +682,37 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
   }
 }
 
-function growMushrooms(uw: UnderworldState): void {
+function growMushrooms(uw: UnderworldState, rng: Rng): void {
   const h = humidity(uw);
   const base = 1 / (balance.underworld.mushroomBaseDays * 24 * 60);
   const auras = uw.monsters
-    .filter((m) => MONSTERS[m.kind].aura && !m.striking)
+    .filter((m) => MONSTERS[m.kind].aura && !m.striking && !m.ko)
     .map((m) => ({ ...xy(m.cell), ...MONSTERS[m.kind].aura! }));
   for (const key of Object.keys(uw.mushrooms)) {
     const i = Number(key);
     if (uw.mushrooms[i] >= 1) continue;
     const p = xy(i);
-    const boost = auras.some((a) => Math.abs(a.x - p.x) + Math.abs(a.y - p.y) <= a.radius) ? 1 + auras[0].growth : 1;
-    uw.mushrooms[i] = Math.min(1, uw.mushrooms[i] + base * (0.25 + h[i]) * boost);
+    const aura = auras.find((a) => Math.abs(a.x - p.x) + Math.abs(a.y - p.y) <= a.radius);
+    const g = uw.mushrooms[i] + base * (0.25 + h[i]) * (aura ? 1 + aura.growth : 1);
+    if (g >= 1) {
+      uw.mushrooms[i] = 1;
+      if (aura && rng.chance(aura.mutation)) uw.mutant[i] = true;
+    } else uw.mushrooms[i] = g;
   }
 }
 
 export function tickUnderworld(uw: UnderworldState, ctx: UwContext, minuteOfDay: number): void {
   if (minuteOfDay % 60 === 0) hourly(uw, ctx);
-  growMushrooms(uw);
-  for (const m of uw.monsters) tickMonster(uw, m, ctx, minuteOfDay % 60);
+  growMushrooms(uw, ctx.rng);
+  for (const m of uw.monsters) {
+    if (m.hp <= 0 && !m.ko) {
+      m.ko = true;
+      m.task = null;
+      m.path = [];
+      ctx.log(`${m.name} er slået bevidstløs!`);
+    }
+    tickMonster(uw, m, ctx, minuteOfDay % 60);
+  }
 }
+
+export { TRAPS };

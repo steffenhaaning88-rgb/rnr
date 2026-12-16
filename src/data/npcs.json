@@ -2,8 +2,11 @@
   {
     "id": "henrik",
     "name": "Borgmester Henrik",
-    "reputationPerDailyTalk": 1,
-    "schedule": { "from": 8, "to": 17 },
+    "reputationPerDailyTalk": 0.5,
+    "schedule": {
+      "from": 8,
+      "to": 17
+    },
     "lines": {
       "first": [
         "Ah, den nye på den gamle gård! Velkommen til Solbakke. Vi er et fredeligt sted. Meget fredeligt. Det vil vi gerne blive ved med at være."
@@ -23,6 +26,94 @@
         "Jeg vil være ærlig: Jeg holder øje med Dem.",
         "Rådet har besluttet at sende en inspektør. Bare en formalitet. Har De noget at skjule? Nej, vel.",
         "Kartofler. Bare kartofler. Ingen ville da gemme noget under kartofler … vel?"
+      ]
+    },
+    "service": null
+  },
+  {
+    "id": "astrid",
+    "name": "Kroejer Astrid",
+    "reputationPerDailyTalk": 0.5,
+    "schedule": {
+      "from": 11,
+      "to": 23
+    },
+    "service": "rumors",
+    "lines": {
+      "first": [
+        "Velkommen til Den Gyldne Gås! Øl, suppe og sladder – det sidste er gratis. Indtil videre."
+      ],
+      "calm": [
+        "Stille dage. Eventyrerne drikker mest og plyndrer mindst. Sådan kan jeg li' det.",
+        "Hørte du, at Kaptajn Vagn faldt i brønden igen? Nej? Så har du ikke hørt det fra mig.",
+        "Lille Ida har gravet huller i hele byen. Siger hun leder efter 'monsterhuler'. Søde unge."
+      ],
+      "wary": [
+        "Folk snakker, ved du. Om lys under jorden og lyde om natten. Jeg snakker ikke. Jeg lytter.",
+        "Et par eventyrere spurgte efter vejen til din gård. Jeg pegede den forkerte vej. Det koster en øl næste gang."
+      ],
+      "suspicious": [
+        "Mit råd? Ti stille, sælg kartofler og smil til borgmesteren. Mange kartofler. Mange smil."
+      ],
+      "rumor": [
+        "Psst. {party} har spurgt meget til din gård. De taler om at gå på opdagelse {when}. Klokken elleve, sagde de.",
+        "Hold godt fast i dine høtyve: {party} drak sig mod til i aftes og vil besøge din kælder {when}."
+      ]
+    }
+  },
+  {
+    "id": "freja",
+    "name": "Apotekeren Freja",
+    "reputationPerDailyTalk": 0.5,
+    "schedule": {
+      "from": 9,
+      "to": 17
+    },
+    "service": "freja",
+    "lines": {
+      "first": [
+        "Åh, en landmand! Har De nogensinde fundet noget … usædvanligt i jorden? Svampe, rødder, krystaller? Jeg betaler godt."
+      ],
+      "calm": [
+        "Søvnløshed er byens største plage. Bortset fra eventyrere.",
+        "Jeg samler på sjældne ting. Spørg ikke hvorfor. Jeg spørger heller ikke Dem."
+      ],
+      "wary": [
+        "Deres varer er … bemærkelsesværdige. Hvor siger De, at De dyrker dem?"
+      ],
+      "suspicious": [
+        "Kaptajn Vagn spurgte mig, hvor jeg får mine eliksirer fra. Jeg sagde 'Tyskland'. Det holder ikke for evigt."
+      ],
+      "nothing": [
+        "Kom igen, når De har noget sjældent. Eliksirer især. Søvnsvampe også."
+      ]
+    }
+  },
+  {
+    "id": "torben",
+    "name": "Smeden Torben",
+    "reputationPerDailyTalk": 0.5,
+    "schedule": {
+      "from": 8,
+      "to": 18
+    },
+    "service": "torben",
+    "lines": {
+      "first": [
+        "Hm. Ny på gården? Jeg smelter jern om. Hvor det kommer fra, rager mig en høstblomst."
+      ],
+      "calm": [
+        "Godt vejr til at smede.",
+        "Et sværd er bare et sværd. Til jeg har smeltet det. Så er det en hestesko."
+      ],
+      "wary": [
+        "Der er kommet mange fine sværd ind på det sidste. Fra Deres kant. Jeg siger ingenting."
+      ],
+      "suspicious": [
+        "Jeg har aldrig set Dem. Jeg har aldrig købt noget af Dem. Vi forstår hinanden."
+      ],
+      "nothing": [
+        "Har De våben eller krystaller, så tager jeg dem. Ellers står De i lyset."
       ]
     }
   }

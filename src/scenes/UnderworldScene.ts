@@ -1,41 +1,61 @@
 import Phaser from 'phaser';
+import balance from '../data/balance.json';
+import { RECIPES, TRAPS } from '../sim/items';
 import {
-  cellAt, Cell, fungusStats, humidity, idx, isWalkable, toggleFungus, toggleMark, UW_H, UW_W, xy,
+  benchAt, cellAt, Cell, fungusStats, heartCell, Hero, humidity, idx, isWalkable, Monster, MONSTERS, toggleFungus,
+  toggleMark, trapAt, UW_H, UW_W, xy,
 } from '../sim/underworld';
 import { Dir, facingCell, getSession, MoveKeys, movePlayer, Session, standingCell, TILE } from './shared';
 
 const PLAYER_SPEED = 92;
 const LADDER = { tx: 3, ty: 2 };
 
-// uw_tiles.txt: 0 rock, 1 floor, 2 fungus, 3 heart, 4 ladder, 5 water, 6 bedrock, 7 mark
-const FRAME: Record<Cell, number> = { '#': 0, '.': 1, f: 2, H: 3, L: 4, '~': 5, B: 6 };
+// uw_tiles.txt: 0 rock, 1 floor, 2 fungus, 3 heart, 4 ladder, 5 water, 6 bedrock, 7 mark, 8 crystal, 9 bench,
+// 10 trap_spore, 11 trap_vine
+const FRAME: Record<Cell, number> = { '#': 0, '.': 1, f: 2, H: 3, L: 4, '~': 5, B: 6, c: 8, k: 9 };
 const CELL_NAME: Record<Cell, string> = {
   '#': 'Klippe', '.': 'Gulv', f: 'Svampegulv', H: 'Dungeon-hjertet', L: 'Stigen', '~': 'Vandåre', B: 'Grundfjeld',
+  c: 'Krystalåre', k: 'Destillerkolbe',
 };
 
-type Tool = 'none' | 'dig' | 'fungus';
-const TOOL_NAME: Record<Tool, string> = { none: 'Intet', dig: 'Grav', fungus: 'Svampekammer' };
+type Tool = 'none' | 'dig' | 'fungus' | 'bench' | 'spore' | 'vine' | 'remove';
+const TOOL_NAME: Record<Tool, string> = {
+  none: 'Intet', dig: 'Grav', fungus: 'Svampekammer', bench: `Destillerkolbe (${balance.underworld.benchCost} guld)`,
+  spore: 'Spore-mine (2 svampe)', vine: 'Slyngplante (15 guld)', remove: 'Fjern kolbe/fælde (halv pris retur)',
+};
+const TASK_ICON: Record<string, string> = { fight: '⚔', bind: '~', craft: '⚗' };
 
 const cx = (tx: number) => tx * TILE + TILE / 2;
 const cy = (ty: number) => ty * TILE + TILE - 2;
 
-/** Underverdenen bag lemmen: grav, indret rum og se monstrene arbejde. */
+interface Actor {
+  sprite: Phaser.GameObjects.Sprite;
+  label: Phaser.GameObjects.Text;
+  bar: Phaser.GameObjects.Graphics;
+}
+
+type Near = { kind: 'ladder' | 'heart' | 'bench' | null; cell: number };
+
+/** Underverdenen bag lemmen: grav, indret rum, byg, læg fælder og se monstrene arbejde og kæmpe. */
 export class UnderworldScene extends Phaser.Scene {
   private session!: Session;
   private tiles: Phaser.GameObjects.Image[] = [];
   private marks: Phaser.GameObjects.Image[] = [];
   private shrooms: Phaser.GameObjects.Image[] = [];
+  private trapImgs: Phaser.GameObjects.Image[] = [];
+  private benchLabels = new Map<number, Phaser.GameObjects.Text>();
   private lastCells = '';
   private player!: Phaser.GameObjects.Sprite;
   private facing: Dir = 'down';
   private keys!: MoveKeys;
-  private monsters = new Map<number, { sprite: Phaser.GameObjects.Sprite; icon: Phaser.GameObjects.Text }>();
+  private monsters = new Map<number, Actor>();
+  private heroes = new Map<number, Actor>();
   private tool: Tool = 'none';
   private hover!: Phaser.GameObjects.Rectangle;
   private humidityLayer!: Phaser.GameObjects.Graphics;
+  private heartGlow!: Phaser.GameObjects.Arc;
   private showHumidity = false;
   private wantInteract = false;
-  /** Under et træk med musen: skal felterne tilføjes eller fjernes? */
   private paintAdd: boolean | null = null;
 
   constructor() {
@@ -53,9 +73,17 @@ export class UnderworldScene extends Phaser.Scene {
     for (let i = 0; i < UW_W * UW_H; i++) {
       const { x, y } = xy(i);
       this.tiles.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 0).setOrigin(0).setDepth(-10));
+      this.trapImgs.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 10).setOrigin(0).setDepth(-8).setVisible(false));
       this.shrooms.push(this.add.image(x * TILE, y * TILE, 'mushrooms', 0).setOrigin(0).setDepth(y * TILE + 20).setVisible(false));
       this.marks.push(this.add.image(x * TILE, y * TILE, 'uw_tiles', 7).setOrigin(0).setDepth(8000).setVisible(false));
     }
+    const heart = xy(heartCell(this.uw));
+    this.heartGlow = this.add
+      .circle(cx(heart.x), heart.y * TILE + 14, 26, 0xff3355, 0.14)
+      .setDepth(-9)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({ targets: this.heartGlow, scale: 1.25, alpha: 0.08, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+
     this.humidityLayer = this.add.graphics().setDepth(8500).setVisible(false);
     this.hover = this.add.rectangle(0, 0, TILE, TILE).setOrigin(0).setStrokeStyle(2, 0xfff3c4, 0.9).setDepth(9000);
 
@@ -68,15 +96,18 @@ export class UnderworldScene extends Phaser.Scene {
 
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as MoveKeys;
-    const ask = () => {
-      if (!this.session.dialogOpen) this.wantInteract = true;
-    };
-    kb.on('keydown-E', ask);
-    kb.on('keydown-SPACE', ask);
-    kb.on('keydown-G', () => this.setTool(this.tool === 'dig' ? 'none' : 'dig'));
-    kb.on('keydown-K', () => this.setTool(this.tool === 'fungus' ? 'none' : 'fungus'));
-    kb.on('keydown-ESC', () => this.setTool('none'));
-    kb.on('keydown-M', () => {
+    const on = (key: string, fn: () => void) => kb.on(`keydown-${key}`, () => this.scene.isActive() && fn());
+    on('E', () => !this.session.dialogOpen && (this.wantInteract = true));
+    on('SPACE', () => !this.session.dialogOpen && (this.wantInteract = true));
+    const toggle = (t: Tool) => () => this.setTool(this.tool === t ? 'none' : t);
+    on('G', toggle('dig'));
+    on('K', toggle('fungus'));
+    on('B', toggle('bench'));
+    on('T', toggle('spore'));
+    on('V', toggle('vine'));
+    on('X', toggle('remove'));
+    on('ESC', () => this.setTool('none'));
+    on('M', () => {
       this.showHumidity = !this.showHumidity;
       this.humidityLayer.setVisible(this.showHumidity);
     });
@@ -96,12 +127,15 @@ export class UnderworldScene extends Phaser.Scene {
     });
     this.events.on(Phaser.Scenes.Events.SLEEP, () => this.setTool('none'));
 
-    if (!this.session.sim.state.flags?.visitedUnderworld) {
-      this.session.sim.state.flags = { ...(this.session.sim.state.flags ?? {}), visitedUnderworld: true };
+    const st = this.session.sim.state;
+    if (!st.flags?.visitedUnderworld) {
+      st.flags = { ...(st.flags ?? {}), visitedUnderworld: true };
       this.session.dialog(
         'Kælderen under gården',
         'Fugtig luft, et pulserende rødt hjerte og to imps, der kigger forventningsfuldt op på dig.\n' +
-          "G + klik: markér klippe, som imps'ene graver ud.  K + klik: gør gulv til svampekammer (helst nær vand – se fugten med M).\nGravning om dagen kan mærkes oppe i landsbyen. Gør det hellere om natten.",
+          "G + klik: markér klippe, som imps'ene graver ud (blå krystalårer giver krystaller).\n" +
+          'K + klik: svampekammer – helst nær vand (M viser fugten). B: destillerkolbe, T/V: fælder.\n' +
+          'Gravning om dagen kan mærkes oppe i landsbyen. Gør det hellere om natten.',
       );
     }
   }
@@ -119,28 +153,56 @@ export class UnderworldScene extends Phaser.Scene {
   }
 
   private paint(p: Phaser.Input.Pointer, first: boolean): void {
-    if (this.tool === 'none' || this.session.dialogOpen) return;
+    if (this.tool === 'none' || this.session.dialogOpen || !this.scene.isActive()) return;
     const i = this.pointerCell(p);
     if (i === null) return;
     const uw = this.uw;
-    if (this.tool === 'dig') {
-      if (cellAt(uw, i) !== '#') return;
-      const marked = uw.marks.includes(i);
-      if (first) this.paintAdd = !marked;
-      if (this.paintAdd !== marked) toggleMark(uw, i);
-    } else {
-      const c = cellAt(uw, i);
-      if (c !== '.' && c !== 'f') return;
-      const isF = c === 'f';
-      if (first) this.paintAdd = !isF;
-      if (this.paintAdd !== isF) toggleFungus(uw, i);
+    const g = this.session.sim;
+    const c = cellAt(uw, i);
+    switch (this.tool) {
+      case 'dig': {
+        if (c !== '#' && c !== 'c') return;
+        const marked = uw.marks.includes(i);
+        if (first) this.paintAdd = !marked;
+        if (this.paintAdd !== marked) toggleMark(uw, i);
+        return;
+      }
+      case 'fungus': {
+        if (c !== '.' && c !== 'f') return;
+        const isF = c === 'f';
+        if (first) this.paintAdd = !isF;
+        if (this.paintAdd !== isF) toggleFungus(uw, i);
+        return;
+      }
+      case 'bench':
+        if (!first) return;
+        if (c === 'k') {
+          const err = g.cycleRecipe(i);
+          if (err) this.session.toast(err);
+        } else {
+          const err = g.buildBench(i);
+          if (err) this.session.toast(err);
+          else g.cycleRecipe(i);
+        }
+        return;
+      case 'spore':
+      case 'vine': {
+        if (!first || trapAt(uw, i)) return;
+        const err = g.placeTrap(i, this.tool);
+        if (err) this.session.toast(err);
+        return;
+      }
+      case 'remove':
+        if (!first) return;
+        if (!g.removeTrap(i) && !g.removeBench(i)) this.session.toast('Intet at fjerne her');
+        return;
     }
   }
 
   update(_t: number, dtMs: number): void {
     const s = this.session;
     const dt = dtMs / 1000;
-    s.help = `WASD: gå   E: stigen   G: grav   K: svampekammer   M: fugt   Esc: intet værktøj   ·   Værktøj: ${TOOL_NAME[this.tool]}`;
+    s.help = `G grav · K svamp · B kolbe · T/V fælder · X fjern · M fugt · E ved kolbe/hjerte/stige   ·   Værktøj: ${TOOL_NAME[this.tool]}`;
 
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(this.player, this.keys, dt, PLAYER_SPEED, this.facing, (tx, ty) => {
@@ -150,36 +212,59 @@ export class UnderworldScene extends Phaser.Scene {
     } else this.player.anims.stop();
     this.player.setDepth(this.player.y);
 
-    // Stigen: står man på den eller vender mod den?
-    const here = standingCell(this.player), ahead = facingCell(this.player, this.facing);
-    const onLadder = [here, ahead].some((c) => c.tx === LADDER.tx && c.ty === LADDER.ty);
-
     this.drawCells();
-    this.drawMonsters(dt);
-    this.updateHover(onLadder);
+    this.drawActors(dt);
+    const near = this.nearThing();
+    this.updateHover(near);
 
-    if (this.wantInteract && onLadder && !s.dialogOpen) {
+    if (this.wantInteract && !s.dialogOpen) this.interact(near);
+    this.wantInteract = false;
+  }
+
+  /** Hvad står spilleren ved: stigen, hjertet eller en kolbe? */
+  private nearThing(): Near {
+    const here = standingCell(this.player), ahead = facingCell(this.player, this.facing);
+    for (const c of [ahead, here]) {
+      if (c.tx < 0 || c.ty < 0 || c.tx >= UW_W || c.ty >= UW_H) continue;
+      const i = idx(c.tx, c.ty);
+      const cell = cellAt(this.uw, i);
+      if (cell === 'L') return { kind: 'ladder', cell: i };
+      if (cell === 'H') return { kind: 'heart', cell: i };
+      if (cell === 'k') return { kind: 'bench', cell: i };
+    }
+    return { kind: null, cell: -1 };
+  }
+
+  private interact(near: Near): void {
+    const g = this.session.sim;
+    if (near.kind === 'ladder') {
       this.cameras.main.fadeOut(250, 0, 0, 0);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
         this.scene.sleep();
         this.scene.wake('Surface');
       });
+    } else if (near.kind === 'heart') {
+      const err = g.recruitImp();
+      if (err) this.session.toast(err);
+    } else if (near.kind === 'bench') {
+      const err = g.cycleRecipe(near.cell);
+      if (err) this.session.toast(err);
     }
-    this.wantInteract = false;
   }
 
-  private updateHover(onLadder: boolean): void {
+  private updateHover(near: Near): void {
     const s = this.session;
-    const p = this.input.activePointer;
-    const i = this.tool !== 'none' ? this.pointerCell(p) : null;
+    const g = s.sim;
+    const i = this.tool !== 'none' ? this.pointerCell(this.input.activePointer) : null;
     if (i === null) {
       this.hover.setVisible(false);
-      const f = fungusStats(this.uw);
-      s.hint = onLadder
-        ? 'E: Gå op ad stigen'
-        : f.cells
-          ? `Svampekammer: ${f.cells} felter · gennemsnitlig fugt ${(f.humidity * 100).toFixed(0)} %`
-          : '';
+      if (near.kind === 'ladder') s.hint = 'E: Gå op ad stigen';
+      else if (near.kind === 'heart') s.hint = `E: Lok en ny imp op gennem hjertet (${g.impCost()} guld)`;
+      else if (near.kind === 'bench') s.hint = `E: Skift opskrift (nu: ${this.recipeName(near.cell)})`;
+      else {
+        const f = fungusStats(this.uw);
+        s.hint = f.cells ? `Svampekammer: ${f.cells} felter · gennemsnitlig fugt ${(f.humidity * 100).toFixed(0)} %` : '';
+      }
       return;
     }
     const { x, y } = xy(i);
@@ -187,10 +272,21 @@ export class UnderworldScene extends Phaser.Scene {
     const c = cellAt(this.uw, i);
     const h = Math.round(humidity(this.uw)[i] * 100);
     let action = '';
-    if (this.tool === 'dig' && c === '#') action = this.uw.marks.includes(i) ? ' · klik: fjern mærke' : ' · klik: markér til udgravning';
+    const trap = trapAt(this.uw, i);
+    if (this.tool === 'dig' && (c === '#' || c === 'c')) action = this.uw.marks.includes(i) ? ' · klik: fjern mærke' : ' · klik: markér til udgravning';
     if (this.tool === 'fungus' && c === '.') action = ' · klik: gør til svampegulv';
     if (this.tool === 'fungus' && c === 'f') action = ' · klik: gør til almindeligt gulv';
-    s.hint = `${CELL_NAME[c]} · fugt ${h} %${action}`;
+    if (this.tool === 'bench' && c === '.') action = h >= 40 ? ' · klik: byg kolbe (fugtigt – dårligere kvalitet)' : ' · klik: byg kolbe (tørt – god kvalitet)';
+    if (this.tool === 'bench' && c === 'k') action = ` · klik: skift opskrift (${this.recipeName(i)})`;
+    if ((this.tool === 'spore' || this.tool === 'vine') && (c === '.' || c === 'f') && !trap) action = ` · klik: læg ${TRAPS[this.tool].name.toLowerCase()}`;
+    if (this.tool === 'remove' && (trap || c === 'k')) action = ' · klik: fjern';
+    const what = trap ? `${TRAPS[trap.type].name} på ${CELL_NAME[c].toLowerCase()}` : CELL_NAME[c];
+    s.hint = `${what} · fugt ${h} %${action}`;
+  }
+
+  private recipeName(cell: number): string {
+    const b = benchAt(this.uw, cell);
+    return b?.recipe ? RECIPES[b.recipe].name : 'slukket';
   }
 
   private drawCells(): void {
@@ -203,11 +299,38 @@ export class UnderworldScene extends Phaser.Scene {
       this.drawHumidity();
     }
     const marked = new Set(uw.marks);
+    const traps = new Map(uw.traps.map((t) => [t.cell, t.type]));
     for (let i = 0; i < uw.cells.length; i++) {
       this.marks[i].setVisible(marked.has(i));
+      const t = traps.get(i);
+      if (t) this.trapImgs[i].setVisible(true).setFrame(t === 'spore' ? 10 : 11);
+      else this.trapImgs[i].setVisible(false);
       const g = uw.mushrooms[i];
       if (g === undefined) this.shrooms[i].setVisible(false);
-      else this.shrooms[i].setVisible(true).setFrame(g >= 1 ? 3 : g >= 0.6 ? 2 : g >= 0.25 ? 1 : 0);
+      else this.shrooms[i].setVisible(true).setFrame(g >= 1 ? (uw.mutant[i] ? 4 : 3) : g >= 0.6 ? 2 : g >= 0.25 ? 1 : 0);
+    }
+    // Små skilte over kolberne
+    const seen = new Set<number>();
+    for (const b of uw.benches) {
+      seen.add(b.cell);
+      let label = this.benchLabels.get(b.cell);
+      if (!label) {
+        const p = xy(b.cell);
+        label = this.add
+          .text(cx(p.x), p.y * TILE - 2, '', { fontFamily: 'monospace', fontSize: '8px', color: '#e8e0ff', stroke: '#000', strokeThickness: 2, resolution: 2 })
+          .setOrigin(0.5, 1)
+          .setDepth(9050);
+        this.benchLabels.set(b.cell, label);
+      }
+      const r = b.recipe ? RECIPES[b.recipe] : null;
+      const pct = r && b.paid ? ` ${Math.round((1 - b.progress / r.minutes) * 100)}%` : '';
+      label.setText(r ? `${r.name.split('-')[0]}${pct}` : 'slukket');
+    }
+    for (const [cell, label] of this.benchLabels) {
+      if (!seen.has(cell)) {
+        label.destroy();
+        this.benchLabels.delete(cell);
+      }
     }
   }
 
@@ -221,50 +344,142 @@ export class UnderworldScene extends Phaser.Scene {
     }
   }
 
-  private drawMonsters(dt: number): void {
-    const seen = new Set<number>();
+  private makeActor(key: string, x: number, y: number): Actor {
+    const sprite = this.add.sprite(x, y, key, 0).setOrigin(0.5, 1);
+    const label = this.add
+      .text(0, 0, '', { fontFamily: 'monospace', fontSize: '9px', color: '#ffe08a', stroke: '#000', strokeThickness: 3, resolution: 2 })
+      .setOrigin(0.5, 1)
+      .setDepth(9100);
+    const bar = this.add.graphics().setDepth(9090);
+    return { sprite, label, bar };
+  }
+
+  /** Glidende position mellem cellen og næste trin på stien. */
+  private targetPos(cell: number, path: number[], step: number): { x: number; y: number } {
+    const a = xy(cell);
+    let x = cx(a.x), y = cy(a.y);
+    if (path.length && step < 1) {
+      const b = xy(path[0]);
+      x += (cx(b.x) - x) * step;
+      y += (cy(b.y) - y) * step;
+    }
+    return { x, y };
+  }
+
+  private follow(a: Actor, tx: number, ty: number, dt: number): boolean {
+    const sp = a.sprite;
+    const k = Math.min(1, dt * 12);
+    sp.x += (tx - sp.x) * k;
+    sp.y += (ty - sp.y) * k;
+    sp.setDepth(sp.y);
+    return Math.hypot(tx - sp.x, ty - sp.y) > 1;
+  }
+
+  private drawBar(a: Actor, frac: number, color: number): void {
+    const b = a.bar.clear();
+    if (frac >= 1) return;
+    const x = a.sprite.x - 10, y = a.sprite.y - 33;
+    b.fillStyle(0x000000, 0.7).fillRect(x, y, 20, 3);
+    b.fillStyle(color, 1).fillRect(x, y, 20 * Math.max(0, frac), 3);
+  }
+
+  private drawActors(dt: number): void {
+    const raid = this.uw.heroes.length > 0;
+    const seenM = new Set<number>();
     for (const m of this.uw.monsters) {
-      seen.add(m.uid);
-      let entry = this.monsters.get(m.uid);
-      const a = xy(m.cell);
-      if (!entry) {
-        const sprite = this.add.sprite(cx(a.x), cy(a.y), m.kind, 0).setOrigin(0.5, 1);
-        const icon = this.add
-          .text(0, 0, '', { fontFamily: 'monospace', fontSize: '10px', color: '#ffe08a', stroke: '#000', strokeThickness: 3 })
-          .setOrigin(0.5, 1)
-          .setDepth(9100);
-        entry = { sprite, icon };
-        this.monsters.set(m.uid, entry);
+      seenM.add(m.uid);
+      let a = this.monsters.get(m.uid);
+      const pos = this.targetPos(m.cell, m.path, m.step);
+      if (!a) {
+        a = this.makeActor(m.kind, pos.x, pos.y);
+        this.monsters.set(m.uid, a);
       }
-      // Mål-position: mellem nuværende celle og næste på stien.
-      let tx = cx(a.x), ty = cy(a.y);
-      if (m.path.length && m.step < 1) {
-        const b = xy(m.path[0]);
-        tx += (cx(b.x) - tx) * m.step;
-        ty += (cy(b.y) - ty) * m.step;
+      this.drawMonster(m, a, pos, dt, raid);
+    }
+    for (const [uid, a] of this.monsters) if (!seenM.has(uid)) this.destroyActor(this.monsters, uid, a);
+
+    const seenH = new Set<number>();
+    for (const h of this.uw.heroes) {
+      seenH.add(h.uid);
+      let a = this.heroes.get(h.uid);
+      const pos = this.targetPos(h.cell, h.path, h.step);
+      if (!a) {
+        a = this.makeActor(h.kind, pos.x, pos.y);
+        this.heroes.set(h.uid, a);
+        this.cameras.main.shake(200, 0.004);
       }
-      const sp = entry.sprite;
-      const dx = tx - sp.x;
-      const k = Math.min(1, dt * 12); // blød efterfølgelse, så minut-tik ikke ser hakkede ud
-      sp.x += dx * k;
-      sp.y += (ty - sp.y) * k;
-      if (Math.abs(dx) > 0.5) sp.setFlipX(dx > 0);
-      const moving = Math.hypot(tx - sp.x, ty - sp.y) > 1 || m.path.length > 0;
+      this.drawHero(h, a, pos, dt);
+    }
+    for (const [uid, a] of this.heroes) if (!seenH.has(uid)) this.destroyActor(this.heroes, uid, a);
+  }
+
+  private drawMonster(m: Monster, a: Actor, pos: { x: number; y: number }, dt: number, raid: boolean): void {
+    const sp = a.sprite;
+    const dx = pos.x - sp.x;
+    const moving = this.follow(a, pos.x, pos.y, dt) || m.path.length > 0;
+    if (Math.abs(dx) > 0.5) sp.setFlipX(dx > 0);
+    if (m.ko) {
+      sp.anims.stop();
+      sp.setFrame(0).setAngle(90).setAlpha(0.7);
+    } else {
+      sp.setAngle(0).setAlpha(1);
       if (moving && !this.session.paused) sp.anims.play(`${m.kind}-walk`, true);
       else {
         sp.anims.stop();
         sp.setFrame(0);
       }
-      sp.setDepth(sp.y);
-      const icon = m.striking ? 'STREJKE' : m.hunger >= 90 ? 'SULT!' : '';
-      entry.icon.setText(icon).setPosition(sp.x, sp.y - 30);
     }
-    for (const [uid, e] of this.monsters) {
-      if (!seen.has(uid)) {
-        e.sprite.destroy();
-        e.icon.destroy();
-        this.monsters.delete(uid);
+    const label = m.ko
+      ? 'KO'
+      : m.striking
+        ? 'STREJKE'
+        : m.hunger >= 90
+          ? 'SULT!'
+          : m.task && TASK_ICON[m.task.type] && m.task.stage === 'work'
+            ? TASK_ICON[m.task.type]
+            : '';
+    a.label.setText(label).setPosition(sp.x, sp.y - 34);
+    this.drawBar(a, raid ? m.hp / MONSTERS[m.kind].hp : 1, 0x8fd14f);
+  }
+
+  private drawHero(h: Hero, a: Actor, pos: { x: number; y: number }, dt: number): void {
+    const sp = a.sprite;
+    const dx = pos.x - sp.x, dy = pos.y - sp.y;
+    const moving = this.follow(a, pos.x, pos.y, dt) || h.path.length > 0;
+    const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+    const down = h.beaten || h.asleep > 0 || h.bound;
+    if (down) {
+      sp.anims.stop();
+      sp.setFrame(0).setAngle(h.beaten ? 90 : -90).setAlpha(h.beaten ? 0.6 : 0.9);
+    } else {
+      sp.setAngle(0).setAlpha(h.escaped ? 0 : 1);
+      if (moving && !this.session.paused) sp.anims.play(`${h.kind}-walk-${dir}`, true);
+      else {
+        sp.anims.stop();
+        sp.setFrame(0);
       }
     }
+    const label = h.escaped
+      ? ''
+      : h.bound
+        ? 'BUNDET'
+        : h.beaten
+          ? 'KO'
+          : h.asleep > 0
+            ? 'Zzz'
+            : h.rooted > 0
+              ? 'FANGET'
+              : h.fleeing
+                ? 'FLYGTER'
+                : h.name.split(' ')[0];
+    a.label.setText(label).setColor(h.asleep > 0 || h.bound ? '#a6d8ff' : '#ff9a8a').setPosition(sp.x, sp.y - 34);
+    this.drawBar(a, h.escaped || h.beaten ? 1 : h.hp / h.maxHp, 0xe05050);
+  }
+
+  private destroyActor(map: Map<number, Actor>, uid: number, a: Actor): void {
+    a.sprite.destroy();
+    a.label.destroy();
+    a.bar.destroy();
+    map.delete(uid);
   }
 }

@@ -17,6 +17,7 @@ export class BootScene extends Phaser.Scene {
     sheet('crops');
     sheet('player');
     sheet('henrik');
+    for (const k of ['astrid', 'freja', 'torben', 'warrior', 'thief']) sheet(k);
     sheet('uw_tiles');
     sheet('mushrooms');
     sheet('imp');
@@ -25,7 +26,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     // Gåanimationer: rækker = ned, op, venstre, højre; kolonner = stå, skridt A, skridt B.
-    for (const who of ['player', 'henrik']) {
+    for (const who of ['player', 'henrik', 'astrid', 'freja', 'torben', 'warrior', 'thief']) {
       ['down', 'up', 'left', 'right'].forEach((dir, row) => {
         this.anims.create({
           key: `${who}-walk-${dir}`,

@@ -1,0 +1,85 @@
+[
+  {
+    "id": "potato",
+    "name": "Kartofler",
+    "price": 28,
+    "buyer": "stall",
+    "reputation": 0.3,
+    "suspicion": 0
+  },
+  {
+    "id": "pumpkin",
+    "name": "Græskar",
+    "price": 120,
+    "buyer": "stall",
+    "reputation": 2,
+    "suspicion": 0
+  },
+  {
+    "id": "mushroom",
+    "name": "Svampe",
+    "price": 16,
+    "buyer": "stall",
+    "reputation": 0,
+    "suspicion": 0.4,
+    "keep": 5
+  },
+  {
+    "id": "sleepcap",
+    "name": "Søvnsvampe",
+    "price": 45,
+    "buyer": "freja",
+    "reputation": 0,
+    "suspicion": 0.6,
+    "keep": 4
+  },
+  {
+    "id": "crystal",
+    "name": "Krystaller",
+    "price": 35,
+    "buyer": "torben",
+    "reputation": 0,
+    "suspicion": 0.5,
+    "keep": 2
+  },
+  {
+    "id": "compost",
+    "name": "Svampekompost",
+    "price": 0,
+    "buyer": null,
+    "reputation": 0,
+    "suspicion": 0
+  },
+  {
+    "id": "elixir_1",
+    "name": "Dybdesøvns-eliksir (sølv)",
+    "price": 150,
+    "buyer": "freja",
+    "reputation": 0,
+    "suspicion": 1.5
+  },
+  {
+    "id": "elixir_2",
+    "name": "Dybdesøvns-eliksir (guld)",
+    "price": 220,
+    "buyer": "freja",
+    "reputation": 0,
+    "suspicion": 1.5
+  },
+  {
+    "id": "elixir_3",
+    "name": "Dybdesøvns-eliksir (obsidian)",
+    "price": 350,
+    "buyer": "freja",
+    "reputation": 0,
+    "suspicion": 2
+  },
+  {
+    "id": "gear",
+    "name": "Heltevåben",
+    "price": 90,
+    "buyer": "torben",
+    "reputation": 0,
+    "suspicion": 2.5
+  }
+]

@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { Game, newGame } from '../src/sim/game';
+import { benchAt, cellAt, idx, toggleMark } from '../src/sim/underworld';
+
+describe('produktion', () => {
+  it('krystalårer giver krystaller, når de graves ud', () => {
+    const g = new Game(newGame());
+    g.advance(14 * 60); // nat
+    const uw = g.state.underworld;
+    toggleMark(uw, idx(8, 2)); // klippe ved siden af rummet
+    toggleMark(uw, idx(9, 2)); // krystal
+    g.advance(6 * 60);
+    expect(cellAt(uw, idx(9, 2))).toBe('.');
+    expect(g.state.inventory.crystal).toBe(2);
+  });
+
+  it('en destillerkolbe koster guld og kan skifte opskrift', () => {
+    const g = new Game(newGame());
+    const cell = idx(4, 5);
+    expect(g.buildBench(cell)).toBeNull();
+    expect(g.state.gold).toBe(20);
+    expect(cellAt(g.state.underworld, cell)).toBe('k');
+    g.cycleRecipe(cell);
+    expect(benchAt(g.state.underworld, cell)!.recipe).toBe('elixir');
+    g.cycleRecipe(cell);
+    expect(benchAt(g.state.underworld, cell)!.recipe).toBe('compost');
+    g.cycleRecipe(cell);
+    expect(benchAt(g.state.underworld, cell)!.recipe).toBeNull();
+  });
+
+  it('imps laver eliksir af søvnsvampe og krystal', () => {
+    const g = new Game(newGame());
+    g.state.gold = 100;
+    const cell = idx(4, 5);
+    g.buildBench(cell);
+    g.cycleRecipe(cell); // eliksir
+    g.state.inventory.sleepcap = 2;
+    g.state.inventory.crystal = 1;
+    g.state.inventory.mushroom = 50; // så ingen sulter
+    g.advance(12 * 60);
+    const elixirs = (g.state.inventory.elixir_1 ?? 0) + (g.state.inventory.elixir_2 ?? 0) + (g.state.inventory.elixir_3 ?? 0);
+    expect(elixirs).toBe(1);
+    expect(g.state.inventory.sleepcap).toBe(0);
+  });
+
+  it('kompost gøder marker, så de vokser hurtigere', () => {
+    const g = new Game(newGame());
+    g.state.inventory.compost = 1;
+    g.plant(0, 'potato');
+    expect(g.fertilize(0)).toBeNull();
+    g.water(0);
+    g.advanceToNextMorning();
+    expect(g.state.plots[0].daysGrown).toBe(2);
+  });
+
+  it('Freja køber eliksirer', () => {
+    const g = new Game(newGame());
+    g.advance(4 * 60); // kl. 10
+    g.talk('freja'); // første samtale: præsentation
+    g.state.inventory.elixir_2 = 2;
+    const gold = g.state.gold;
+    const { line } = g.talk('freja');
+    expect(line).toContain('Handlet');
+    expect(g.state.gold).toBe(gold + 440);
+  });
+
+  it('kan skifte frø mellem kartofler og græskar', () => {
+    const g = new Game(newGame());
+    expect(g.cycleSeed()).toBe('pumpkin');
+    expect(g.plant(0)).toBeNull();
+    expect(g.state.plots[0].cropId).toBe('pumpkin');
+  });
+
+  it('monstre får løn ved skumring, og uden guld surmuler de', () => {
+    const g = new Game(newGame());
+    g.state.gold = 100;
+    g.advance(12 * 60); // kl. 18
+    expect(g.state.gold).toBe(94); // 2 imps à 3
+    const rich = g.state.underworld.monsters.map((m) => m.mood);
+    const poor = new Game(newGame());
+    poor.state.gold = 0;
+    poor.advance(12 * 60);
+    poor.state.underworld.monsters.forEach((m, i) => expect(m.mood).toBeLessThan(rich[i]));
+  });
+});

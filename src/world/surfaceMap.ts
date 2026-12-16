@@ -5,22 +5,22 @@
 export const SURFACE_MAP = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
   'T......................................T',
-  'T..RRRRRR.....,............rrrrrrr.....T',
-  'T..RRRRRR......T......T....rrrrrrr.....T',
-  'T..WWDWWW.H................WWWdWWW.....T',
-  'T....=...........T......CCCCCCCCCCCCC..T',
-  'T....=..------..........CCCCCCCCCCCCC..T',
-  'T....=...PPPP...........CCCCCCCCCCCCC..T',
-  'T....=...PPPP......T....CCCCCCCCCCCCC..T',
-  'T.T..=...PPPP...........CCCCSSCCCCCCC..T',
-  'T....=..................CCCCCCCCCCCCC..T',
+  'T..RRRRRR......gggggg......rrrrrrrpppppT',
+  'T..RRRRRR....T.gggggg...T..rrrrrrrpppppT',
+  'T..WWDWWW.H....WWqWGW......WWWdWWWWwqWWT',
+  'T....=...........=......CCCCCCCCCCCCC..T',
+  'T....=..------...=......CCCCCCCCCCCCC..T',
+  'T....=...PPPP....=....,.CCCCCCCCCCCCC..T',
+  'T....=...PPPP....=......CCCCCCCCCCCCC..T',
+  'T.T..=...PPPP.,..=......CCCCSSCCCCCCC..T',
+  'T....=...........=,.....CCCCCCCCCCCCC..T',
   'T....===================CCCCCCCCCCCCC..T',
   'T....===================CCCCCCCCCOCCC..T',
   'T.T.....................CCCCCCCCCCCCC..T',
-  'T.........,.......,.....CCCCCCCCCCCCC..T',
-  'T..~~~~~......T.........CCCCCCCCCCCCC..T',
-  'T..~~~~~............T..................T',
-  'T..~~~~~....,..........................T',
+  'T........T,.......sssxs.CCCCCCCCCCCCC..T',
+  'T..~~~~~......T...sssss.CCCCCCCCCCCCC..T',
+  'T..~~~~~..........WWqWW................T',
+  'T..~~~~~....,.........n................T',
   'T..~~~~~........T...........,.....,..T.T',
   'T....................,...T.....T.......T',
   'T..........T........,..................T',
@@ -29,7 +29,7 @@ export const SURFACE_MAP = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
 ];
 
-export type Interaction = 'plot' | 'sleep' | 'hatch' | 'stall' | 'townhall' | 'well' | null;
+export type Interaction = 'plot' | 'sleep' | 'hatch' | 'stall' | 'townhall' | 'well' | 'closed' | null;
 
 interface Legend {
   /** Indeks i public/assets/tiles.png (se tiles.txt). */
@@ -39,7 +39,8 @@ interface Legend {
 }
 
 // tiles.txt: 0 grass, 1 flowers, 2 path, 3 soil, 4 tilled, 5 wet, 6 water, 7 tree, 8 roof,
-// 9 roof_town, 10 wall, 11 door, 12 cobble, 13 stall, 14 hatch, 15 fence, 16 well
+// 9 roof_town, 10 wall, 11 door, 12 cobble, 13 stall, 14 hatch, 15 fence, 16 well, 17 roof_kro,
+// 18 roof_apotek, 19 roof_smedje, 20 anvil, 21 sign_goose, 22 window_potions
 export const LEGEND: Record<string, Legend> = {
   '.': { tile: 0, blocked: false, interact: null },
   ',': { tile: 1, blocked: false, interact: null },
@@ -57,6 +58,14 @@ export const LEGEND: Record<string, Legend> = {
   H: { tile: 14, blocked: false, interact: 'hatch' },
   '-': { tile: 15, blocked: true, interact: null },
   O: { tile: 16, blocked: true, interact: 'well' },
+  g: { tile: 17, blocked: true, interact: null },
+  p: { tile: 18, blocked: true, interact: null },
+  s: { tile: 19, blocked: true, interact: null },
+  n: { tile: 20, blocked: true, interact: null },
+  G: { tile: 21, blocked: true, interact: null },
+  w: { tile: 22, blocked: true, interact: null },
+  q: { tile: 11, blocked: true, interact: 'closed' },
+  x: { tile: 23, blocked: true, interact: null },
 };
 
 export const MAP_W = SURFACE_MAP[0].length;

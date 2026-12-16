@@ -10,7 +10,7 @@
       100
     ],
     "dailyDecayBase": 1,
-    "dailyDecayPerReputation": 0.04,
+    "dailyDecayPerReputation": 0.03,
     "unwateredPlotAmount": 0.5,
     "digByDayAmount": 0.75
   },
@@ -19,6 +19,37 @@
     "startImps": 2,
     "mushroomBaseDays": 2,
     "moodLossWhenStarving": 3,
-    "strikeBelowMood": 15
+    "strikeBelowMood": 15,
+    "benchCost": 40,
+    "koMoodLoss": 20,
+    "unpaidMoodLoss": 15,
+    "impBaseCost": 60,
+    "impCostStep": 40,
+    "maxImps": 6
+  },
+  "raids": {
+    "firstDay": 3,
+    "baseChance": 0.18,
+    "wealthDivisor": 5000,
+    "maxChance": 0.4,
+    "daysAhead": 2,
+    "startHour": 23,
+    "suspicion": {
+      "released": 1,
+      "captured": 6,
+      "escaped": 8,
+      "thiefExtra": 3
+    },
+    "cooldownDays": 3
+  },
+  "farming": {
+    "fertilizedExtraGrowth": 1
+  },
+  "social": {
+    "giftItem": "pumpkin",
+    "giftSuspicion": -6,
+    "giftReputation": 3,
+    "rumorCost": 60,
+    "rumorSuspicion": -8
   }
 }

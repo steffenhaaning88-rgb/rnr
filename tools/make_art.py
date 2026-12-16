@@ -202,6 +202,44 @@ def well():
     return img
 
 
+def anvil():
+    img = path()
+    d = ImageDraw.Draw(img)
+    d.ellipse([5, 24, 27, 31], fill=(0, 0, 0, 60))
+    d.rectangle([11, 18, 20, 27], fill=hexc("#3a3a40"))
+    d.polygon([(4, 11), (27, 11), (24, 18), (8, 18)], fill=hexc("#55555e"))
+    d.polygon([(27, 11), (31, 13), (27, 15)], fill=hexc("#55555e"))
+    d.line([(5, 11), (26, 11)], fill=hexc("#8a8a96"))
+    d.rectangle([20, 6, 22, 11], fill=hexc("#7a5230"))
+    d.rectangle([17, 4, 25, 7], fill=hexc("#6b6b75"))
+    return img
+
+
+def sign_wall(kind):
+    img = wall()
+    d = ImageDraw.Draw(img)
+    if kind == "goose":
+        d.rectangle([4, 4, 27, 22], fill=hexc("#6b4a2b"), outline=hexc("#3a2615"))
+        d.ellipse([9, 10, 21, 19], fill=hexc("#e8c66a"))
+        d.ellipse([17, 7, 23, 13], fill=hexc("#e8c66a"))
+        d.polygon([(23, 10), (27, 11), (23, 12)], fill=hexc("#d98a2b"))
+        d.point((20, 9), fill=hexc("#1f1712"))
+    else:
+        d.rectangle([4, 6, 27, 22], fill=hexc("#3a2a45"), outline=hexc("#6b4a2b"))
+        for x, c in [(7, "#7fd17f"), (13, "#b06ad6"), (19, "#e06a6a"), (24, "#6ab0e0")]:
+            d.rectangle([x, 14, x + 3, 21], fill=hexc(c))
+            d.rectangle([x + 1, 11, x + 2, 13], fill=hexc("#cfc6b0"))
+    return img
+
+
+def chimney_roof():
+    img = roof("#4a4038", "#5c5047", "#2f2925")
+    d = ImageDraw.Draw(img)
+    d.rectangle([18, 0, 26, 14], fill=hexc("#7a3b2e"), outline=hexc("#3a1d16"))
+    d.rectangle([17, 0, 27, 2], fill=hexc("#5a2b22"))
+    return img
+
+
 TILES = [
     ("grass", grass(1)),
     ("flowers", grass(2, True)),
@@ -220,6 +258,13 @@ TILES = [
     ("hatch", hatch()),
     ("fence", fence()),
     ("well", well()),
+    ("roof_kro", roof("#5a6b2e", "#6e8238", "#3f4b20")),
+    ("roof_apotek", roof("#5b3a7a", "#6f4a94", "#3f2856")),
+    ("roof_smedje", roof("#4a4038", "#5c5047", "#2f2925")),
+    ("anvil", anvil()),
+    ("sign_goose", sign_wall("goose")),
+    ("window_potions", sign_wall("potions")),
+    ("chimney", chimney_roof()),
 ]
 
 sheet = Image.new("RGBA", (T * len(TILES), T))
@@ -255,9 +300,32 @@ def crop(stage):
     return img
 
 
-crops = Image.new("RGBA", (T * 5, T))
+def pumpkin(stage):
+    img = new()
+    d = ImageDraw.Draw(img)
+    leaf, vine = hexc("#4f8a35"), hexc("#3f7333")
+    if stage == 0:
+        d.ellipse([12, 18, 20, 24], fill=hexc("#5e4127"))
+        d.point([(14, 20), (17, 21)], fill=hexc("#e8d9a0"))
+        return img
+    d.line([(6, 24), (16, 22), (26, 25)], fill=vine, width=2)
+    for k in range(stage + 1):
+        x = 7 + k * 5
+        d.ellipse([x - 3, 17 - stage, x + 3, 23 - stage // 2], fill=leaf)
+    if stage >= 2:
+        size = {2: 3, 3: 6, 4: 9}[stage]
+        col = "#7fa83a" if stage < 4 else "#e8862b"
+        dark = "#5c7a2a" if stage < 4 else "#b8601d"
+        d.ellipse([16 - size, 28 - size * 2 + 2, 16 + size, 29], fill=hexc(col), outline=hexc(dark))
+        d.line([(16, 28 - size * 2 + 3), (16, 28)], fill=hexc(dark))
+        d.rectangle([15, 28 - size * 2, 17, 28 - size * 2 + 2], fill=vine)
+    return img
+
+
+crops = Image.new("RGBA", (T * 10, T))
 for s in range(5):
     crops.paste(crop(s), (s * T, 0))
+    crops.paste(pumpkin(s), ((s + 5) * T, 0))
 crops.save(OUT / "crops.png")
 
 
@@ -324,12 +392,47 @@ def character(look, direction, frame):
         d.ellipse([5, 3, 26, 8], fill=hexc("#d9b85c"), outline=hexc("#8f7330"))
         d.rounded_rectangle([10, 0, 21, 5], radius=2, fill=hexc("#e5c76c"), outline=hexc("#8f7330"))
         d.line([(10, 4), (21, 4)], fill=hexc("#a8452f"))
+    elif hat == "helmet":
+        d.rounded_rectangle([9, 1, 22, 9], radius=4, fill=hexc("#9aa0a8"), outline=hexc("#4a4f57"))
+        d.line([(9, 7), (22, 7)], fill=hexc("#6b7079"))
+        if direction == "down":
+            d.rectangle([15, 7, 16, 12], fill=hexc("#6b7079"))
+        d.polygon([(15, 1), (17, 1), (16, 0)], fill=hexc("#c0392b"))
+    elif hat == "hood":
+        hood = hexc(look.get("hood", "#2f3b2c"))
+        d.rounded_rectangle([8, 1, 23, 12], radius=5, fill=hood, outline=outline)
+        if direction == "down":
+            d.rounded_rectangle([11, 5, 20, 13], radius=2, fill=skin)
+            d.point([(13, 9), (18, 9)], fill=outline)
+            d.rectangle([11, 11, 20, 14], fill=hexc(look.get("mask", "#1f2a1d")))
+        elif direction in ("left", "right"):
+            fx = 19 if direction == "right" else 11
+            d.rectangle([fx - 1, 6, fx + 2, 11], fill=skin)
+            d.point((fx if direction == "left" else fx + 1, 8), fill=outline)
+    elif hat == "bun":
+        d.ellipse([12, 0, 19, 6], fill=hair)
+        d.rectangle([10, 4, 21, 6], fill=hair)
+    elif hat == "bald":
+        d.point([(13, 5), (14, 5)], fill=hexc("#ffffff", 120))
     elif hat == "tophat":
         d.rectangle([7, 4, 24, 6], fill=hexc("#1c1c22"))
         d.rectangle([10, -2, 21, 5], fill=hexc("#26262e"), outline=hexc("#111114"))
         d.line([(10, 3), (21, 3)], fill=hexc("#8f3b2b"))
     return img
 
+
+LOOKS_EXTRA = {
+    "astrid": dict(skin="#f0c29a", shirt="#e9e1cf", shirt_dark="#c9b99a", pants="#7a3b2e", boots="#3a2615",
+                   hair="#c4562b", hat="bun", belt="#7a3b2e", girth=1),
+    "freja": dict(skin="#efd2b6", shirt="#5b3a7a", shirt_dark="#43295c", pants="#43295c", boots="#2a1d33",
+                  hair="#2b2135", hat="bun", belt="#c9a87a"),
+    "torben": dict(skin="#d9a27a", shirt="#7a5a3a", shirt_dark="#5c4229", pants="#3a3330", boots="#1f1a17",
+                   hair="#3a2a20", hat="bald", beard="#4a3426", girth=3, belt="#2b2420"),
+    "warrior": dict(skin="#e8b88a", shirt="#8d939c", shirt_dark="#6b7079", pants="#4a4f57", boots="#2b2e33",
+                    hair="#c9a05a", hat="helmet", belt="#7a3b2e", girth=1),
+    "thief": dict(skin="#e3b48c", shirt="#3c4a35", shirt_dark="#2c3727", pants="#2b2a26", boots="#1a1916",
+                  hair="#2b2a26", hat="hood", hood="#2f3b2c", belt="#5a3d22"),
+}
 
 LOOKS = {
     "player": dict(skin="#e8b88a", shirt="#4f7a3a", shirt_dark="#3c5e2c", pants="#6b4a2b",
@@ -339,6 +442,7 @@ LOOKS = {
                    belt="#e8c66a"),
 }
 
+LOOKS.update(LOOKS_EXTRA)
 for name, look in LOOKS.items():
     sheet = Image.new("RGBA", (T * 3, T * 4))
     for row, direction in enumerate(["down", "up", "left", "right"]):
@@ -430,9 +534,51 @@ def mark():
     return img
 
 
+def crystal_vein():
+    img = rock(46)
+    d = ImageDraw.Draw(img)
+    for (x, y, h) in [(8, 10, 12), (15, 6, 16), (22, 12, 10), (12, 18, 8)]:
+        d.polygon([(x, y + h), (x + 3, y), (x + 6, y + h)], fill=hexc("#6fd6e0"))
+        d.polygon([(x + 3, y), (x + 6, y + h), (x + 3, y + h)], fill=hexc("#3fa3b8"))
+        d.point((x + 2, y + 3), fill=hexc("#e8ffff"))
+    return img
+
+
+def bench():
+    img = cave_floor()
+    d = ImageDraw.Draw(img)
+    d.ellipse([4, 24, 28, 31], fill=(0, 0, 0, 80))
+    d.rectangle([5, 18, 26, 27], fill=hexc("#5a3d22"), outline=hexc("#2b1d10"))
+    d.line([(5, 18), (26, 18)], fill=hexc("#7a5230"))
+    d.ellipse([8, 6, 20, 18], fill=hexc("#9fd8c8", 210), outline=hexc("#2b3a36"))
+    d.rectangle([12, 1, 16, 7], fill=hexc("#9fd8c8", 210), outline=hexc("#2b3a36"))
+    d.ellipse([10, 11, 18, 17], fill=hexc("#7d4fb0"))
+    d.line([(16, 3), (24, 3), (24, 14)], fill=hexc("#b08a4e"), width=2)
+    d.rectangle([21, 13, 26, 18], fill=hexc("#3a3a40"))
+    d.point([(22, 12), (24, 11)], fill=hexc("#ff9a3c"))
+    return img
+
+
+def trap(kind):
+    img = new()
+    d = ImageDraw.Draw(img)
+    if kind == "spore":
+        d.ellipse([8, 14, 24, 26], fill=hexc("#5a4a3a"), outline=hexc("#2b2018"))
+        for x, y in [(11, 16), (16, 14), (21, 17), (14, 21), (19, 22)]:
+            d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=hexc("#c9e88a"))
+        d.point([(10, 10), (20, 9), (15, 7)], fill=hexc("#d9f2a6", 180))
+    else:
+        for k, (x, y) in enumerate([(6, 26), (16, 28), (26, 25)]):
+            d.line([(x, y), (x + (4 if k % 2 else -4), y - 12), (x, y - 18)], fill=hexc("#3f7333"), width=2)
+            d.ellipse([x - 3, y - 22, x + 3, y - 16], fill=hexc("#8f2f4f"))
+        d.ellipse([12, 14, 20, 22], fill=hexc("#5a8f3f"))
+    return img
+
+
 UW_TILES = [("rock", rock()), ("floor", cave_floor()), ("fungus", fungus_floor()), ("heart", heart()),
             ("ladder", ladder()), ("water", water_vein()), ("bedrock", rock(45, "#2a2420", "#342c27", "#1c1815")),
-            ("mark", mark())]
+            ("mark", mark()), ("crystal", crystal_vein()), ("bench", bench()), ("trap_spore", trap("spore")),
+            ("trap_vine", trap("vine"))]
 sheet = Image.new("RGBA", (T * len(UW_TILES), T))
 for i, (_, im) in enumerate(UW_TILES):
     sheet.paste(im, (i * T, 0))
@@ -465,9 +611,23 @@ def mushroom(stage):
     return img
 
 
-ms = Image.new("RGBA", (T * 4, T))
+def sleepcap():
+    img = new()
+    d = ImageDraw.Draw(img)
+    glow = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).ellipse([1, 3, 31, 31], fill=(90, 160, 255, 60))
+    for (x, y, s_) in [(11, 21, 6), (21, 19, 5), (16, 13, 4)]:
+        d.rectangle([x - 1, y, x + 1, y + s_], fill=hexc("#cfd8e8"))
+        d.pieslice([x - s_, y - s_ // 2 - 1, x + s_, y + s_ // 2 + 1], 180, 360, fill=hexc("#3f6fd6"))
+        d.point([(x - s_ // 2, y - 1), (x + s_ // 3, y - s_ // 3)], fill=hexc("#cfe6ff"))
+    d.text((22, 2), "z", fill=hexc("#cfe6ff"))
+    return Image.alpha_composite(glow, img)
+
+
+ms = Image.new("RGBA", (T * 5, T))
 for s in range(4):
     ms.paste(mushroom(s), (s * T, 0))
+ms.paste(sleepcap(), (4 * T, 0))
 ms.save(OUT / "mushrooms.png")
 
 

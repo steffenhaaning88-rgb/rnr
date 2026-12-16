@@ -95,10 +95,10 @@ describe('NPC og søvn', () => {
     const rep = g.state.reputation;
     g.talk('henrik');
     g.talk('henrik');
-    expect(g.state.reputation).toBe(rep + 1);
+    expect(g.state.reputation).toBe(rep + 0.5);
     g.advanceToNextMorning();
     g.talk('henrik');
-    expect(g.state.reputation).toBe(rep + 2);
+    expect(g.state.reputation).toBe(rep + 1);
   });
 
   it('skifter tone, når mistanken stiger', () => {

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "warrior",
+    "name": "Kriger",
+    "hp": 70,
+    "damagePerMinute": 1.0,
+    "minutesPerCell": 3,
+    "armor": 0.5,
+    "disarmChance": 0,
+    "goal": "plunder",
+    "fleeBelow": 0.25,
+    "names": ["Sir Bjarke", "Dagmar Jernhånd", "Ulf den Uforfærdede", "Ridder Kasper"]
+  },
+  {
+    "id": "thief",
+    "name": "Tyv",
+    "hp": 30,
+    "damagePerMinute": 0.4,
+    "minutesPerCell": 2,
+    "armor": 0,
+    "disarmChance": 0.5,
+    "goal": "steal",
+    "fleeBelow": 0.5,
+    "names": ["Lange Lis", "Fingernem Frode", "Skyggen", "Mads Lommeløs"]
+  }
+]

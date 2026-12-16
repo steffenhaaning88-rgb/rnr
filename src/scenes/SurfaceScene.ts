@@ -2,7 +2,10 @@ import Phaser from 'phaser';
 import balance from '../data/balance.json';
 import { sfx } from '../audio';
 import { CROPS, Game, ITEMS, NPCS } from '../sim/game';
-import { cellAt, Interaction, LEGEND, MAP_H, MAP_W, PLOT_CELLS, plotIndexAt, SURFACE_MAP } from '../world/surfaceMap';
+import {
+  BUILDING_CHARS, buildingBaseRow, cellAt, groundTile, Interaction, LEGEND, MAP_H, MAP_W, PLOT_CELLS, plotIndexAt, propFrame,
+  SURFACE_MAP,
+} from '../world/surfaceMap';
 import { Dir, DIR_OFFSET, DIR_ROW, facingCell, getSession, MoveKeys, movePlayer, Session, TILE } from './shared';
 
 const PLAYER_SPEED = 92; // px pr. sekund
@@ -59,6 +62,8 @@ export class SurfaceScene extends Phaser.Scene {
   private keys!: MoveKeys;
   private windows: Phaser.GameObjects.Rectangle[] = [];
   private lamps: Array<{ x: number; y: number }> = [];
+  private buildings: Array<{ parts: Phaser.GameObjects.Image[]; x0: number; x1: number; y0: number; base: number }> = [];
+  private trees: Array<{ img: Phaser.GameObjects.Image; tx: number; ty: number }> = [];
   /** Sat af tastetryk, så korte tryk mellem to frames ikke går tabt. */
   private want: 'E' | 'F' | null = null;
 
@@ -73,17 +78,21 @@ export class SurfaceScene extends Phaser.Scene {
   create(): void {
     this.session = getSession(this);
 
-    const data = SURFACE_MAP.map((row) => [...row].map((ch) => LEGEND[ch].tile));
+    // Jorden er et fladt lag. Bygninger, træer og rekvisitter står ovenpå som sprites med højde,
+    // sorteret efter deres "fødder", så man kan gå bag tage og trækroner (2,5D).
+    const data = SURFACE_MAP.map((row) => [...row].map((ch) => groundTile(ch)));
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
     map.createLayer(0, map.addTilesetImage('tiles')!, 0, 0)!.setDepth(-10);
+    this.buildWorldObjects();
 
     // Vinduer, der lyser om aftenen.
     SURFACE_MAP.forEach((row, ty) =>
       [...row].forEach((ch, tx) => {
-        if (ch === 'l') this.lamps.push({ x: tx * TILE + 16, y: ty * TILE + 6 });
+        if (ch === 'l') this.lamps.push({ x: tx * TILE + 16, y: ty * TILE - 16 });
         if (ch === 'W') {
+          const depth = (buildingBaseRow(tx, ty) + 1) * TILE + 0.2;
           this.windows.push(
-            this.add.rectangle(tx * TILE + 12, ty * TILE + 10, 8, 8, 0xffd27a, 0).setOrigin(0).setDepth(-4).setBlendMode(Phaser.BlendModes.ADD),
+            this.add.rectangle(tx * TILE + 12, ty * TILE + 10, 8, 8, 0xffd27a, 0).setOrigin(0).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD),
           );
         }
       }),
@@ -134,6 +143,68 @@ export class SurfaceScene extends Phaser.Scene {
     this.session.location = 'surface';
   }
 
+  /** Bygninger (grupperet, så de kan blive gennemsigtige, når man står bag dem) og høje rekvisitter. */
+  private buildWorldObjects(): void {
+    const seen = new Set<string>();
+    SURFACE_MAP.forEach((row, ty) =>
+      [...row].forEach((ch, tx) => {
+        const frame = propFrame(ch, tx, ty);
+        if (frame !== null) {
+          const img = this.add.image(tx * TILE + TILE / 2, ty * TILE + TILE, 'props', frame).setOrigin(0.5, 1).setDepth(ty * TILE + TILE - 2);
+          if (ch === 'T') {
+            img.setTint(Phaser.Display.Color.GetColor(230 + ((tx * 31 + ty * 17) % 25), 255, 230 + ((tx * 13) % 25)));
+            this.trees.push({ img, tx, ty });
+          }
+          return;
+        }
+        if (!BUILDING_CHARS.has(ch) || seen.has(`${tx},${ty}`)) return;
+        // Flood fill: én bygning = sammenhængende bygningsfelter.
+        const parts: Phaser.GameObjects.Image[] = [];
+        const roofs: Phaser.GameObjects.Image[] = [];
+        const stack = [[tx, ty]];
+        let x0 = tx, x1 = tx, y0 = ty, base = ty;
+        while (stack.length) {
+          const [x, y] = stack.pop()!;
+          const key = `${x},${y}`;
+          if (seen.has(key) || !BUILDING_CHARS.has(SURFACE_MAP[y]?.[x] ?? '.')) continue;
+          seen.add(key);
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y);
+          base = Math.max(base, y);
+          const ch = SURFACE_MAP[y][x];
+          const img = this.add.image(x * TILE, y * TILE, 'tilesheet', LEGEND[ch].tile).setOrigin(0);
+          parts.push(img);
+          if ('RrgpsxG'.includes(ch) && ch !== 'G') roofs.push(img);
+          stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+        }
+        for (const p of parts) p.setDepth((base + 1) * TILE);
+        // Skygge på jorden til højre for og under bygningen.
+        this.add
+          .rectangle(x1 * TILE + TILE, y0 * TILE + 10, 8, (base - y0 + 1) * TILE - 6, 0x000000, 0.18)
+          .setOrigin(0)
+          .setDepth(-6);
+        this.add.rectangle(x0 * TILE + 6, (base + 1) * TILE, (x1 - x0 + 1) * TILE, 5, 0x000000, 0.16).setOrigin(0).setDepth(-6);
+        this.buildings.push({ parts: roofs, x0, x1, y0, base });
+      }),
+    );
+  }
+
+  /** Gør tag og trækroner gennemsigtige, når spilleren står bag dem. */
+  private updateOcclusion(): void {
+    const p = this.player;
+    for (const b of this.buildings) {
+      const behind = p.x > b.x0 * TILE - 8 && p.x < (b.x1 + 1) * TILE + 8 && p.y < (b.base + 1) * TILE && p.y > b.y0 * TILE - 4;
+      const a = behind ? 0.45 : 1;
+      if (b.parts.length && b.parts[0].alpha !== a) for (const part of b.parts) part.setAlpha(a);
+    }
+    for (const t of this.trees) {
+      const bx = t.tx * TILE, by = t.ty * TILE + TILE;
+      const behind = p.x > bx - 6 && p.x < bx + TILE + 6 && p.y < by - 2 && p.y > by - 56;
+      t.img.setAlpha(behind ? 0.55 : 1);
+    }
+  }
+
   update(_t: number, dtMs: number): void {
     const dt = dtMs / 1000;
     const s = this.session;
@@ -159,6 +230,7 @@ export class SurfaceScene extends Phaser.Scene {
     this.want = null;
 
     this.drawPlots();
+    this.updateOcclusion();
     const h = this.sim.state.clock.minute / 60;
     const lit = h >= 18 || h < 6 ? 0.85 : h >= 17 ? (h - 17) * 0.85 : 0;
     for (const w of this.windows) w.setFillStyle(0xffd27a, lit);

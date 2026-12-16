@@ -944,3 +944,147 @@ def bench_tall():
 heart_tall().save(OUT / "uw_heart.png")
 bench_tall().save(OUT / "uw_bench.png")
 print("2,5D-blokke skrevet")
+
+
+# ================= 2,5D-rekvisitter til overfladen =================
+# Ark med rammer på 32x56, bundjusteret: fødderne/rødderne står i bunden af rammen.
+PH = 56
+
+
+def prop_canvas():
+    return Image.new("RGBA", (T, PH), (0, 0, 0, 0))
+
+
+def tall_tree(variant):
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    rng = random.Random(70 + variant)
+    d.ellipse([3, PH - 9, 29, PH - 1], fill=(20, 40, 10, 110))
+    d.rectangle([13, PH - 24, 18, PH - 3], fill=hexc("#5a3d22"))
+    d.line([(13, PH - 24), (13, PH - 3)], fill=hexc("#43301b"))
+    d.line([(18, PH - 22), (18, PH - 4)], fill=hexc("#6e4d2c"))
+    d.line([(16, PH - 3), (21, PH - 1)], fill=hexc("#43301b"))
+    d.line([(14, PH - 3), (10, PH - 1)], fill=hexc("#43301b"))
+    if variant == 0:
+        d.ellipse([1, 4, 31, 38], fill=hexc("#2a4f22"))
+        d.ellipse([2, 2, 29, 33], fill=hexc("#356b2b"))
+        d.ellipse([5, 3, 22, 20], fill=hexc("#4a8a38"))
+        d.ellipse([8, 4, 16, 11], fill=hexc("#66a84a"))
+        speckle(img, ["#2a4f22", "#5a9a40"], 70, rng, (4, 6, 28, 34))
+    else:  # gran
+        for k, (w, y) in enumerate([(14, 4), (12, 12), (15, 20), (14, 28)]):
+            d.polygon([(16, y - 6), (16 - w, y + 10), (16 + w, y + 10)], fill=hexc("#24452a" if k % 2 else "#2e5a34"))
+            d.line([(16, y - 6), (16 - w + 2, y + 9)], fill=hexc("#4a7a4a"))
+    return img
+
+
+def tall_lamp():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    d.ellipse([9, PH - 6, 23, PH - 1], fill=(0, 0, 0, 80))
+    d.rectangle([15, 12, 17, PH - 3], fill=hexc("#2b2b30"))
+    d.rectangle([11, PH - 5, 21, PH - 2], fill=hexc("#2b2b30"))
+    d.rectangle([10, 2, 22, 13], fill=hexc("#3a3a40"), outline=hexc("#1c1c20"))
+    d.rectangle([12, 4, 20, 11], fill=hexc("#ffd27a"))
+    d.polygon([(9, 2), (23, 2), (16, -3)], fill=hexc("#2b2b30"))
+    return img
+
+
+def from_tile(fn, lift=0, keep_ground=False):
+    """Genbrug en 32x32-flise, men skær græs/brosten væk og stil den i bunden af en høj ramme."""
+    src = fn()
+    img = prop_canvas()
+    img.paste(src, (0, PH - T - lift), src)
+    return img
+
+
+def tall_well():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    d.ellipse([3, PH - 9, 29, PH - 1], fill=(0, 0, 0, 80))
+    d.ellipse([4, PH - 20, 27, PH - 3], fill=hexc("#7f7a74"), outline=hexc("#4a4642"))
+    d.ellipse([7, PH - 18, 24, PH - 8], fill=hexc("#1f2a33"))
+    d.rectangle([4, PH - 13, 27, PH - 6], fill=hexc("#8a8580"))
+    for x in range(5, 27, 5):
+        d.line([(x, PH - 13), (x, PH - 6)], fill=hexc("#6b6762"))
+    d.rectangle([5, PH - 40, 7, PH - 12], fill=hexc("#5a3d22"))
+    d.rectangle([24, PH - 40, 26, PH - 12], fill=hexc("#5a3d22"))
+    d.polygon([(1, PH - 40), (30, PH - 40), (16, PH - 50)], fill=hexc("#8f3b2b"), outline=hexc("#5a2218"))
+    d.line([(16, PH - 38), (16, PH - 22)], fill=hexc("#c9a87a"))
+    d.rectangle([13, PH - 24, 19, PH - 19], fill=hexc("#7a5230"))
+    return img
+
+
+def tall_stall():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    d.ellipse([1, PH - 7, 31, PH - 1], fill=(0, 0, 0, 70))
+    d.rectangle([2, PH - 40, 3, PH - 2], fill=hexc("#5a3d22"))
+    d.rectangle([28, PH - 40, 29, PH - 2], fill=hexc("#5a3d22"))
+    for i, x in enumerate(range(0, T, 6)):
+        d.rectangle([x, PH - 46, x + 5, PH - 36], fill=hexc("#b8432f" if i % 2 == 0 else "#efe3c8"))
+    for x in range(0, T, 6):
+        d.pieslice([x, PH - 39, x + 6, PH - 33], 0, 180, fill=hexc("#b8432f"))
+    d.rectangle([0, PH - 16, 31, PH - 6], fill=hexc("#8a5a33"), outline=hexc("#5a3d22"))
+    d.line([(0, PH - 16), (31, PH - 16)], fill=hexc("#a87344"))
+    d.ellipse([5, PH - 21, 12, PH - 15], fill=hexc("#b08a4e"))
+    d.ellipse([11, PH - 20, 17, PH - 15], fill=hexc("#c49a5a"))
+    d.ellipse([19, PH - 21, 26, PH - 15], fill=hexc("#e8862b"))
+    return img
+
+
+def strip_ground(fn, ground_colors):
+    """Fjern grundfarven fra en gammel flise, så kun genstanden er tilbage."""
+    src = fn().convert("RGBA")
+    px = src.load()
+    for y in range(T):
+        for x in range(T):
+            r, g, b, a = px[x, y]
+            # græs (grønlig) og sti/brosten fjernes, men kun hvis de ligner baggrunden
+            if any(abs(r - c[0]) + abs(g - c[1]) + abs(b - c[2]) < 40 for c in ground_colors):
+                px[x, y] = (0, 0, 0, 0)
+    img = prop_canvas()
+    img.paste(src, (0, PH - T), src)
+    return img
+
+
+def bush_t():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    b = PH - T
+    d.ellipse([4, b + 22, 28, b + 31], fill=(20, 40, 10, 110))
+    d.ellipse([3, b + 8, 29, b + 28], fill=hexc("#2a4f22"))
+    d.ellipse([4, b + 7, 27, b + 25], fill=hexc("#356b2b"))
+    d.ellipse([7, b + 8, 21, b + 19], fill=hexc("#4a8a38"))
+    for x, y in [(10, 14), (20, 18), (15, 22), (23, 12)]:
+        d.ellipse([x - 1, b + y - 1, x + 1, b + y + 1], fill=hexc("#c0392b"))
+    return img
+
+
+def barrel_t():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    b = PH - T
+    d.ellipse([7, b + 25, 25, b + 31], fill=(0, 0, 0, 70))
+    d.rounded_rectangle([8, b + 6, 24, b + 28], radius=4, fill=hexc("#8a5a33"), outline=hexc("#3a2615"))
+    for x in (12, 16, 20):
+        d.line([(x, b + 9), (x, b + 26)], fill=hexc("#7a4e2c"))
+    for y in (10, 23):
+        d.line([(8, b + y), (24, b + y)], fill=hexc("#4f5257"), width=2)
+    d.ellipse([8, b + 4, 24, b + 10], fill=hexc("#a87344"), outline=hexc("#3a2615"))
+    return img
+
+
+GRASS = [hexc(c)[:3] for c in ["#5b8c3a", "#6fa347", "#4a7530", "#66993f", "#7bb251"]]
+PATH = [hexc(c)[:3] for c in ["#a07a4c", "#b58d5b", "#87643c", "#94703f", "#c2a27a", "#6e5030"]]
+
+PROPS = [
+    tall_tree(0), tall_tree(1), tall_lamp(), tall_well(), tall_stall(),
+    bush_t(), barrel_t(), strip_ground(hay, GRASS),
+    strip_ground(stone, GRASS), strip_ground(anvil, PATH), strip_ground(fence, GRASS),
+]
+ps = Image.new("RGBA", (T * len(PROPS), PH))
+for i, im in enumerate(PROPS):
+    ps.paste(im, (i * T, 0))
+ps.save(OUT / "props.png")
+print("Rekvisitter skrevet")

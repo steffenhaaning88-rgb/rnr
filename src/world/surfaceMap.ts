@@ -80,7 +80,9 @@ export const MAP_H = SURFACE_MAP.length;
 
 export function cellAt(tx: number, ty: number): Legend {
   const ch = SURFACE_MAP[ty]?.[tx];
-  return ch === undefined ? { tile: 7, blocked: true, interact: null } : LEGEND[ch];
+  if (ch === undefined) return { tile: 7, blocked: true, interact: null };
+  if (OVERHANG.has(`${tx},${ty}`)) return { ...LEGEND[ch], blocked: false };
+  return LEGEND[ch];
 }
 
 /** Markernes feltpositioner i læserækkefølge – indeks svarer til state.plots. */
@@ -91,3 +93,62 @@ export const PLOT_CELLS: Array<{ tx: number; ty: number }> = SURFACE_MAP.flatMap
 export function plotIndexAt(tx: number, ty: number): number {
   return PLOT_CELLS.findIndex((c) => c.tx === tx && c.ty === ty);
 }
+
+// ---------- 2,5D: bygninger og rekvisitter som sprites med højde ----------
+
+/** Tegn, der hører til en bygning (tag, mur, døre, skilte). */
+export const BUILDING_CHARS = new Set(['R', 'r', 'g', 'p', 's', 'x', 'W', 'D', 'd', 'q', 'G', 'w']);
+const ROOF_CHARS = new Set(['R', 'r', 'g', 'p', 's', 'x']);
+
+/** Rekvisitter, der tegnes som høje sprites (ramme i props.png). Træer veksler mellem løvtræ og gran. */
+export function propFrame(ch: string, tx: number, ty: number): number | null {
+  switch (ch) {
+    case 'T':
+      return (tx * 7 + ty * 13) % 5 === 0 ? 1 : 0;
+    case 'l':
+      return 2;
+    case 'O':
+      return 3;
+    case 'S':
+      return 4;
+    case 'b':
+      return 5;
+    case 'o':
+      return 6;
+    case 'h':
+      return 7;
+    case 'z':
+      return 8;
+    case 'n':
+      return 9;
+    case '-':
+      return 10;
+    default:
+      return null;
+  }
+}
+
+/** Jorden under en bygning eller rekvisit. */
+export function groundTile(ch: string): number {
+  if (ch === 'l' || ch === 'S' || ch === 'O') return 12; // brosten
+  if (ch === 'n') return 2; // sti
+  if (BUILDING_CHARS.has(ch) || propFrame(ch, 0, 0) !== null) return 0; // græs
+  return LEGEND[ch].tile;
+}
+
+/** Bygningens nederste række (dens "fødder") – bruges til dybdesortering. */
+export function buildingBaseRow(tx: number, ty: number): number {
+  let y = ty;
+  while (y + 1 < MAP_H && BUILDING_CHARS.has(SURFACE_MAP[y + 1][tx])) y++;
+  return y;
+}
+
+/** Tagets øverste række er et udhæng: man kan gå bag det (og blive skjult af taget). */
+export const OVERHANG = new Set<string>();
+SURFACE_MAP.forEach((row, ty) =>
+  [...row].forEach((ch, tx) => {
+    const above = SURFACE_MAP[ty - 1]?.[tx];
+    const below = SURFACE_MAP[ty + 1]?.[tx];
+    if (ROOF_CHARS.has(ch) && !BUILDING_CHARS.has(above ?? 'T') && ROOF_CHARS.has(below ?? '.')) OVERHANG.add(`${tx},${ty}`);
+  }),
+);

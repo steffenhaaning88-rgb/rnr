@@ -22,12 +22,21 @@ export class Session {
   help = '';
   dialogOpen = false;
   location: Location = 'surface';
+  /** Retning fra den virtuelle joystick på touchskærme (-1..1). */
+  touchDir = { x: 0, y: 0 };
+  /** Skærmområder med touch-knapper – verdens-scenerne ignorerer tryk her. */
+  touchZones: Array<{ x: number; y: number; r: number }> = [];
   /** Lyskilder i skærmkoordinater, som UI-laget tegner oven på mørket. */
   lights: Array<{ x: number; y: number; r: number; color: number; a: number }> = [];
 
   constructor(public sim: Game) {
     sim.events.on('newDay', () => saveGame(sim));
     sim.events.on('gameOver', () => saveGame(sim));
+  }
+
+  /** Rammer et tryk en touch-knap? (skærmkoordinater) */
+  onTouchUi(x: number, y: number): boolean {
+    return this.touchZones.some((z) => Math.hypot(x - z.x, y - z.y) < z.r);
   }
 
   toast(text: string, bad = false): void {
@@ -82,15 +91,25 @@ export function movePlayer(
   facing: Dir,
   blocked: (tx: number, ty: number) => boolean,
   extraBlock: (x: number, y: number) => boolean = () => false,
+  touch: { x: number; y: number } = { x: 0, y: 0 },
 ): Dir {
   let vx = (keys.RIGHT.isDown || keys.D.isDown ? 1 : 0) - (keys.LEFT.isDown || keys.A.isDown ? 1 : 0);
   let vy = (keys.DOWN.isDown || keys.S.isDown ? 1 : 0) - (keys.UP.isDown || keys.W.isDown ? 1 : 0);
+  if (vx === 0 && vy === 0 && Math.hypot(touch.x, touch.y) > 0.25) {
+    vx = touch.x;
+    vy = touch.y;
+    const len = Math.hypot(vx, vy);
+    if (len > 1) {
+      vx /= len;
+      vy /= len;
+    }
+  }
   if (vx === 0 && vy === 0) {
     sprite.anims.stop();
     sprite.setFrame(DIR_ROW[facing] * 3);
     return facing;
   }
-  if (vx !== 0 && vy !== 0) {
+  if (Math.abs(vx) === 1 && Math.abs(vy) === 1) {
     vx *= Math.SQRT1_2;
     vy *= Math.SQRT1_2;
   }

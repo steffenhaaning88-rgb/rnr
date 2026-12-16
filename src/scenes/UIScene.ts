@@ -58,6 +58,8 @@ export class UIScene extends Phaser.Scene {
   private toastList: Phaser.GameObjects.Text[] = [];
   private lightPool: Phaser.GameObjects.Image[] = [];
   private helpBox!: Phaser.GameObjects.Container;
+  private touchButtons: Array<{ c: Phaser.GameObjects.Arc; t: Phaser.GameObjects.Text; onlyUnder: boolean }> = [];
+  private closeDialog: () => void = () => {};
   private dialogQueue: Array<[string, string]> = [];
   private gameOver!: Phaser.GameObjects.Container;
 
@@ -133,6 +135,7 @@ export class UIScene extends Phaser.Scene {
       // Vent et øjeblik, så samme tastetryk ikke starter en ny handling.
       this.time.delayedCall(50, () => (s.dialogOpen = false));
     };
+    this.closeDialog = close;
     kb.on('keydown-E', close);
     kb.on('keydown-SPACE', close);
     kb.on('keydown-ESC', close);
@@ -174,6 +177,8 @@ export class UIScene extends Phaser.Scene {
       sfx('coin');
       this.toast(`✔ Mål klaret: ${text}${reward ? ` (+${reward} guld)` : ''}`, false);
     });
+
+    this.setupTouch();
 
     // Hjælp (H)
     const hb = this.add.rectangle(0, 0, 720, 420, 0x1d1612, 0.96).setOrigin(0).setStrokeStyle(3, 0xc9a87a);
@@ -230,6 +235,64 @@ export class UIScene extends Phaser.Scene {
           'Når mistanken (øverst til højre) når 100, kommer landsbyen med fakler og høtyve.',
       );
     }
+  }
+
+  /** Touch-styring: joystick til venstre, knapper til højre. Vises kun på touchskærme (eller med ?touch). */
+  private setupTouch(): void {
+    const s = this.session;
+    const touch =
+      this.sys.game.device.input.touch && window.matchMedia?.('(pointer: coarse)').matches ||
+      new URLSearchParams(location.search).has('touch');
+    if (!touch) return;
+    this.input.addPointer(2);
+    const jx = 110, jy = H - 120, jr = 64;
+    const base = this.add.circle(jx, jy, jr, 0x000000, 0.35).setStrokeStyle(3, 0xf3ead7, 0.4).setDepth(8000);
+    const knob = this.add.circle(jx, jy, 26, 0xf3ead7, 0.45).setDepth(8001);
+    void base;
+    let stickId: number | null = null;
+    s.touchZones.push({ x: jx, y: jy, r: jr + 30 });
+
+    const button = (x: number, y: number, r: number, label: string, key: string, onlyUnder = false) => {
+      const c = this.add.circle(x, y, r, 0x1d1612, 0.7).setStrokeStyle(3, 0xc9a87a, 0.8).setDepth(8000).setInteractive();
+      const t = this.add.text(x, y, label, { ...FONT, fontSize: '15px', align: 'center' }).setOrigin(0.5).setDepth(8001);
+      c.on('pointerdown', () => {
+        c.setFillStyle(0xc9a87a, 0.7);
+        if (this.dialog.visible) this.closeDialog();
+        else s.events.emit('vkey', key);
+      });
+      c.on('pointerup', () => c.setFillStyle(0x1d1612, 0.7));
+      c.on('pointerout', () => c.setFillStyle(0x1d1612, 0.7));
+      s.touchZones.push({ x, y, r });
+      this.touchButtons.push({ c, t, onlyUnder });
+    };
+    button(W - 80, H - 130, 42, 'E', 'E');
+    button(W - 170, H - 82, 30, 'F', 'F');
+    button(W - 170, H - 170, 30, 'Q\nfrø', 'Q');
+    button(W - 80, H - 230, 34, 'Værk-\ntøj', 'TOOL', true);
+    button(W - 170, H - 250, 28, 'Fugt', 'M', true);
+
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (Math.hypot(p.x - jx, p.y - jy) < jr + 30 && stickId === null) stickId = p.id;
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p.id !== stickId) return;
+      const dx = p.x - jx, dy = p.y - jy;
+      const len = Math.min(jr, Math.hypot(dx, dy));
+      const a = Math.atan2(dy, dx);
+      knob.setPosition(jx + Math.cos(a) * len, jy + Math.sin(a) * len);
+      s.touchDir = { x: (Math.cos(a) * len) / jr, y: (Math.sin(a) * len) / jr };
+    });
+    const release = (p: Phaser.Input.Pointer) => {
+      if (p.id !== stickId) return;
+      stickId = null;
+      knob.setPosition(jx, jy);
+      s.touchDir = { x: 0, y: 0 };
+    };
+    this.input.on('pointerup', release);
+    this.input.on('pointerupoutside', release);
+    // Tryk på dialogboksen lukker den.
+    this.dialog.setSize(760, 130).setInteractive(new Phaser.Geom.Rectangle(0, 0, 760, 200), Phaser.Geom.Rectangle.Contains);
+    this.dialog.on('pointerdown', () => this.closeDialog());
   }
 
   private showGameOver(): void {
@@ -382,6 +445,12 @@ export class UIScene extends Phaser.Scene {
     if (goal) {
       this.goalText.setText(`Mål: ${goal.text}\n${goal.hint}`);
       this.goalBg.setSize(340, this.goalText.height + 12);
+    }
+
+    for (const b of this.touchButtons) {
+      const show = !b.onlyUnder || under;
+      b.c.setVisible(show);
+      b.t.setVisible(show);
     }
 
     this.hint.setText(s.hint).setVisible(!!s.hint);

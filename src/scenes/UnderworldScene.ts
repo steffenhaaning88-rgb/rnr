@@ -128,9 +128,21 @@ export class UnderworldScene extends Phaser.Scene {
       this.humidityLayer.setVisible(this.showHumidity);
     });
 
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.paint(p, true));
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (!this.session.onTouchUi(p.x, p.y)) this.paint(p, true);
+    });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (p.isDown) this.paint(p, false);
+      if (p.isDown && !this.session.onTouchUi(p.x, p.y)) this.paint(p, false);
+    });
+    const TOOLS: Tool[] = ['none', 'dig', 'fungus', 'bench', 'spore', 'vine', 'remove'];
+    this.session.events.on('vkey', (k: string) => {
+      if (!this.scene.isActive() || this.session.dialogOpen) return;
+      if (k === 'E') this.wantInteract = true;
+      if (k === 'TOOL') {
+        this.setTool(TOOLS[(TOOLS.indexOf(this.tool) + 1) % TOOLS.length]);
+        this.session.toast(`Værktøj: ${this.tool === 'none' ? 'Den onde hånd' : TOOL_NAME[this.tool]}`);
+      }
+      if (k === 'M') kb.emit('keydown-M');
     });
     this.input.on('pointerup', () => (this.paintAdd = null));
 
@@ -261,10 +273,12 @@ export class UnderworldScene extends Phaser.Scene {
     s.help = `G grav · K svamp · B kolbe · T/V fælder · X fjern · M fugt · H hjælp   ·   Værktøj: ${this.tool === 'none' ? 'Den onde hånd (klik på et monster)' : TOOL_NAME[this.tool]}`;
 
     if (!s.paused && !s.dialogOpen) {
-      this.facing = movePlayer(this.player, this.keys, dt, PLAYER_SPEED, this.facing, (tx, ty) => {
-        if (tx < 0 || ty < 0 || tx >= UW_W || ty >= UW_H) return true;
-        return !isWalkable(this.uw, idx(tx, ty));
-      });
+      this.facing = movePlayer(
+        this.player, this.keys, dt, PLAYER_SPEED, this.facing,
+        (tx, ty) => tx < 0 || ty < 0 || tx >= UW_W || ty >= UW_H || !isWalkable(this.uw, idx(tx, ty)),
+        undefined,
+        s.touchDir,
+      );
     } else this.player.anims.stop();
     this.player.setDepth(this.player.y);
 

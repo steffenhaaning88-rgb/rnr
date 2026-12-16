@@ -126,6 +126,11 @@ export class SurfaceScene extends Phaser.Scene {
     kb.on('keydown-E', ask('E'));
     kb.on('keydown-SPACE', ask('E'));
     kb.on('keydown-F', ask('F'));
+    this.session.events.on('vkey', (k: string) => {
+      if (!this.scene.isActive() || this.session.dialogOpen) return;
+      if (k === 'E' || k === 'F') this.want = k;
+      if (k === 'Q') kb.emit('keydown-Q');
+    });
     kb.on('keydown-Q', () => {
       if (!this.scene.isActive()) return;
       const id = this.sim.cycleSeed();
@@ -214,6 +219,7 @@ export class SurfaceScene extends Phaser.Scene {
         this.player, this.keys, dt, PLAYER_SPEED, this.facing,
         (tx, ty) => cellAt(tx, ty).blocked,
         (x, y) => this.npcs.some((n) => n.sprite.visible && Math.abs(x - n.sprite.x) < 14 && Math.abs(y - n.sprite.y) < 8),
+        s.touchDir,
       );
       for (const n of this.npcs) this.updateNpc(n, dt);
     } else {

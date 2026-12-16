@@ -116,5 +116,58 @@
         "Har De våben eller krystaller, så tager jeg dem. Ellers står De i lyset."
       ]
     }
+  },
+  {
+    "id": "ida",
+    "name": "Lille Ida",
+    "reputationPerDailyTalk": 0.5,
+    "schedule": {
+      "from": 10,
+      "to": 16
+    },
+    "service": null,
+    "lines": {
+      "first": [
+        "Hej! Jeg hedder Ida og jeg er otte og en halv og jeg leder efter MONSTRE. Har du set nogen?"
+      ],
+      "calm": [
+        "Jeg fandt en sten, der lignede et øje. Det var bare en sten.",
+        "Når jeg bliver stor, skal jeg være monsterjæger. Eller bager."
+      ],
+      "wary": [
+        "Der kommer lyde fra din mark om natten. Jeg skriver det hele ned i min bog.",
+        "Jeg tror, der bor en grævling under dit hus. En KÆMPE grævling."
+      ],
+      "suspicious": [
+        "Jeg har tegnet et kort over alle hullerne i din mark. Vil du se det? Nej? Så viser jeg det til Kaptajn Vagn."
+      ]
+    }
+  },
+  {
+    "id": "vagn",
+    "name": "Kaptajn Vagn",
+    "reputationPerDailyTalk": 0.5,
+    "schedule": {
+      "from": 20,
+      "to": 2
+    },
+    "minSuspicion": 25,
+    "service": null,
+    "lines": {
+      "first": [
+        "Kaptajn Vagn, bymilitsen. Jeg patruljerer. Om natten. Ved Deres gård. Helt tilfældigt."
+      ],
+      "calm": [
+        "Stille nat. Mistænkeligt stille."
+      ],
+      "wary": [
+        "Jeg holder øje med den lem dér. Jeg ved ikke hvorfor. Men jeg holder øje.",
+        "Hørte De også en lyd? Nej? Mærkeligt."
+      ],
+      "suspicious": [
+        "Én forkert bevægelse, landmand, og jeg har Dem.",
+        "Hvorfor er der jord under Deres negle klokken to om natten?"
+      ]
+    }
   }
 ]

@@ -51,7 +51,11 @@
     "giftSuspicion": -6,
     "giftReputation": 3,
     "rumorCost": 60,
-    "rumorSuspicion": -8
+    "rumorSuspicion": -8,
+    "candyCost": 5,
+    "seenByIda": 3,
+    "seenByVagn": 6,
+    "witnessTiles": 6
   },
   "inspection": {
     "hour": 12,

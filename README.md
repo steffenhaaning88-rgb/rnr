@@ -27,7 +27,8 @@ npm run build    # bygger til dist/
 
 **Overalt:** WASD/piletaster: gå · E/mellemrum: handling · Tab: hvorfor mistanke? · P: pause · 1/2/3: tidshastighed · F9: nyt spil
 
-**På overfladen:** Q: skift frø (kartoffel/græskar) · F ved Henrik: giv et græskar · F ved Astrid: køb et falsk rygte.
+**På overfladen:** Q: skift frø (kartoffel/græskar) · F ved Henrik: giv et græskar · F ved Astrid: køb et falsk rygte · F ved Lille Ida: giv slik, så hun går hjem.
+Pas på at gå ned i lemmen, mens Lille Ida (om dagen) eller Kaptajn Vagn (om natten, ved mistanke over 25) ser dig.
 Salgsboden tager kartofler, græskar og svampe. Apotekeren Freja køber eliksirer og søvnsvampe, smeden Torben køber krystaller og heltevåben – bare tal med dem.
 
 **I kælderen:** G: grav · K: svampekammer · B: destillerkolbe (klik igen for at skifte opskrift) · T: spore-mine · V: slyngplante · X: fjern · M: vis fugt.
@@ -62,4 +63,6 @@ H viser en hjælpeskærm med alle taster. N slår lyden fra/til.
   Brobyggeren), mistankens konsekvenser (dyrere frø, Kaptajn Vagns inspektion, paladiner, spil slut),
   jordkøb på rådhuset, Golem (graver hurtigt, spiser krystaller), ros til monstre, lyd (Web Audio),
   lys om natten, vægge med dybde, partikler, rekvisitter og hjælpeskærm.
+- **Ekstra ✔** Lille Ida og Kaptajn Vagn holder øje med lemmen. Den onde hånd: uden værktøj kan du løfte et monster
+  og sætte det ned et andet sted i kælderen.
 

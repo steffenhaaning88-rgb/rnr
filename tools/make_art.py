@@ -519,6 +519,10 @@ LOOKS_EXTRA = {
                     hair="#c9a05a", hat="helmet", belt="#7a3b2e", girth=1),
     "paladin": dict(skin="#efc8a0", shirt="#e8e4d8", shirt_dark="#b8b2a0", pants="#c9a24a", boots="#6b5a2b",
                     hair="#e8d9a0", hat="helmet", belt="#e8c66a", girth=2),
+    "vagn": dict(skin="#e3b08a", shirt="#2f4a7a", shirt_dark="#22365a", pants="#1f2a40", boots="#141a26",
+                 hair="#5a3d22", hat="helmet", belt="#e8c66a", girth=1),
+    "ida": dict(skin="#f2c9a4", shirt="#d9534f", shirt_dark="#a83e3b", pants="#3f6fb0", boots="#5a3d22",
+                hair="#e8b84a", hat="bun", belt="#f4efe2"),
     "thief": dict(skin="#e3b48c", shirt="#3c4a35", shirt_dark="#2c3727", pants="#2b2a26", boots="#1a1916",
                   hair="#2b2a26", hat="hood", hood="#2f3b2c", belt="#5a3d22"),
 }

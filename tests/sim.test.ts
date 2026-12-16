@@ -167,3 +167,34 @@ describe('mistankens konsekvenser', () => {
     expect(g.seedPrice('potato')).toBe(13);
   });
 });
+
+describe('Lille Ida og Kaptajn Vagn', () => {
+  it('Vagn patruljerer kun om natten og kun ved mistanke over 25', () => {
+    const g = new Game(newGame());
+    g.advance(15 * 60); // kl. 21
+    expect(g.isNpcOut('vagn')).toBe(false);
+    g.addSuspicion(30, 'test');
+    expect(g.isNpcOut('vagn')).toBe(true);
+    g.advance(4 * 60); // kl. 01 – skemaet går hen over midnat
+    expect(g.isNpcOut('vagn')).toBe(true);
+    g.advance(2 * 60); // kl. 03
+    expect(g.isNpcOut('vagn')).toBe(false);
+  });
+
+  it('slik sender Ida hjem for resten af dagen', () => {
+    const g = new Game(newGame());
+    g.advance(5 * 60); // kl. 11
+    expect(g.isNpcOut('ida')).toBe(true);
+    expect(g.giveCandy()).toBeNull();
+    expect(g.isNpcOut('ida')).toBe(false);
+    g.advanceToNextMorning();
+    g.advance(5 * 60);
+    expect(g.isNpcOut('ida')).toBe(true);
+  });
+
+  it('at blive set ved lemmen giver mistanke', () => {
+    const g = new Game(newGame());
+    g.witnessHatch(['vagn', 'ida']);
+    expect(g.state.suspicion.value).toBe(9);
+  });
+});

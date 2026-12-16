@@ -19,6 +19,8 @@ export interface NpcDef {
   name: string;
   reputationPerDailyTalk: number;
   schedule: { from: number; to: number };
+  /** Kun ude, når mistanken er mindst så høj (fx Kaptajn Vagns natpatrulje). */
+  minSuspicion?: number;
   service: 'rumors' | 'freja' | 'torben' | null;
   lines: { first: string[]; calm: string[]; wary: string[]; suspicious: string[]; rumor?: string[]; nothing?: string[] };
 }
@@ -427,8 +429,28 @@ export class Game {
 
   isNpcOut(npcId: string): boolean {
     const n = NPCS[npcId];
+    if (!n) return false;
+    if (n.minSuspicion !== undefined && this.state.suspicion.value < n.minSuspicion) return false;
+    if (npcId === 'ida' && this.state.flags?.[`idaAway${this.state.clock.day}`]) return false;
     const h = this.state.clock.minute / 60;
-    return !!n && h >= n.schedule.from && h < n.schedule.to;
+    const { from, to } = n.schedule;
+    return from < to ? h >= from && h < to : h >= from || h < to; // skema hen over midnat
+  }
+
+  /** Giv Lille Ida slik – så løber hun hjem for i dag. */
+  giveCandy(): string | null {
+    const c = balance.social.candyCost;
+    if (this.state.gold < c) return `Slik koster ${c} guld`;
+    this.state.gold -= c;
+    this.state.flags = { ...(this.state.flags ?? {}), [`idaAway${this.state.clock.day}`]: true };
+    return null;
+  }
+
+  /** Spilleren gik ned gennem lemmen – så nogen det? */
+  witnessHatch(seenBy: string[]): void {
+    const S = balance.social;
+    if (seenBy.includes('vagn')) this.addSuspicion(S.seenByVagn, 'Kaptajn Vagn så dig forsvinde ned i en lem');
+    if (seenBy.includes('ida')) this.addSuspicion(S.seenByIda, 'Lille Ida fortæller alle om lemmen ved dit hus');
   }
 
   /** Tal med en NPC. Første samtale hver dag giver omdømme. Handlende NPC'er køber dine varer. */

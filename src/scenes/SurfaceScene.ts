@@ -20,6 +20,16 @@ const NPC_PLACES: Record<string, { home: { tx: number; ty: number }; spots?: Arr
   astrid: { home: { tx: 18, ty: 5 }, face: 'down' },
   freja: { home: { tx: 37, ty: 5 }, face: 'down' },
   torben: { home: { tx: 21, ty: 17 }, face: 'down' },
+  ida: {
+    home: { tx: 17, ty: 10 },
+    spots: [{ tx: 7, ty: 8 }, { tx: 14, ty: 9 }, { tx: 12, ty: 5 }, { tx: 16, ty: 12 }, { tx: 8, ty: 13 }, { tx: 3, ty: 11 }],
+    face: 'down',
+  },
+  vagn: {
+    home: { tx: 23, ty: 11 },
+    spots: [{ tx: 6, ty: 11 }, { tx: 15, ty: 11 }, { tx: 11, ty: 5 }, { tx: 6, ty: 6 }, { tx: 20, ty: 12 }],
+    face: 'left',
+  },
 };
 
 const cx = (tx: number) => tx * TILE + TILE / 2;
@@ -244,6 +254,8 @@ export class SurfaceScene extends Phaser.Scene {
       return `E: Tal med ${name}${n ? `   F: Giv et græskar (mistanke ${S.giftSuspicion})` : ''}`;
     }
     if (id === 'astrid') return `E: Tal med ${name}   F: Betal for et falsk rygte (${S.rumorCost} guld, mistanke ${S.rumorSuspicion})`;
+    if (id === 'ida') return `E: Tal med ${name}   F: Giv hende slik, så hun løber hjem (${S.candyCost} guld)`;
+    if (id === 'vagn') return `E: Tal med ${name}`;
     const buyer = NPCS[id].service as 'freja' | 'torben';
     const goods = this.sim.sellable(buyer);
     const total = goods.reduce((a, g) => a + g.total, 0);
@@ -277,8 +289,13 @@ export class SurfaceScene extends Phaser.Scene {
       }
       case 'sleep':
         return 'E: Gå i seng';
-      case 'hatch':
-        return 'E: Gå ned i kælderen';
+      case 'hatch': {
+        const R = balance.social.witnessTiles * TILE;
+        const watcher = this.npcs.find(
+          (n) => (n.id === 'vagn' || n.id === 'ida') && n.sprite.visible && Math.hypot(n.sprite.x - this.player.x, n.sprite.y - this.player.y) < R,
+        );
+        return watcher ? `E: Gå ned i kælderen – PAS PÅ, ${NPCS[watcher.id].name} kigger!` : 'E: Gå ned i kælderen';
+      }
       case 'townhall': {
         const price = g.landPrice();
         return price ? `E: Køb 4 marker mere på rådhuset (${price} guld)` : 'Rådhuset';
@@ -302,6 +319,15 @@ export class SurfaceScene extends Phaser.Scene {
       n.target = null;
       n.wait = 3;
       if (key === 'F') {
+        if (n.id === 'ida') {
+          const err = g.giveCandy();
+          if (err) s.toast(err);
+          else {
+            sfx('coin');
+            s.dialog(NPCS.ida.name, 'SLIK! Tak! Jeg løber hjem og spiser det hele, før mor ser det. Monstrene må vente til i morgen!');
+          }
+          return;
+        }
         const err = n.id === 'henrik' ? g.giveGift('henrik') : n.id === 'astrid' ? g.buyRumor() : null;
         if (err) s.toast(err);
         else if (n.id === 'henrik') s.dialog(NPCS.henrik.name, 'Et græskar! Til mig? Sikke en dejlig, almindelig, ærlig landmand De er. Jeg vil sige det til alle.');
@@ -346,8 +372,14 @@ export class SurfaceScene extends Phaser.Scene {
         }
         return;
       }
-      case 'hatch':
+      case 'hatch': {
         sfx('door');
+        const R = balance.social.witnessTiles * TILE;
+        const seen = this.npcs
+          .filter((n) => (n.id === 'vagn' || n.id === 'ida') && n.sprite.visible)
+          .filter((n) => Math.hypot(n.sprite.x - this.player.x, n.sprite.y - this.player.y) < R)
+          .map((n) => n.id);
+        g.witnessHatch(seen);
         this.cameras.main.fadeOut(250, 0, 0, 0);
         this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
           this.scene.sleep();
@@ -355,6 +387,7 @@ export class SurfaceScene extends Phaser.Scene {
           else this.scene.run('Underworld');
         });
         return;
+      }
       case 'townhall': {
         const err = g.landPrice() === null ? 'Rådhuset har ikke mere jord at sælge' : g.buyLand();
         if (err) {

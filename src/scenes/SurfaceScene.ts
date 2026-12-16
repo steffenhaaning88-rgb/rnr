@@ -83,6 +83,7 @@ export class SurfaceScene extends Phaser.Scene {
     const data = SURFACE_MAP.map((row) => [...row].map((ch) => groundTile(ch)));
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
     map.createLayer(0, map.addTilesetImage('tiles')!, 0, 0)!.setDepth(-10);
+    this.decorateGround();
     this.buildWorldObjects();
 
     // Vinduer, der lyser om aftenen.
@@ -146,6 +147,36 @@ export class SurfaceScene extends Phaser.Scene {
       this.cameras.main.fadeIn(300);
     });
     this.session.location = 'surface';
+  }
+
+  /** Variation i græsset og bløde græskanter langs stier, brosten og dammen. */
+  private decorateGround(): void {
+    const isGrass = (tx: number, ty: number) => {
+      const ch = SURFACE_MAP[ty]?.[tx];
+      if (ch === undefined) return false;
+      const g = groundTile(ch);
+      return (g === 0 || g === 1) && ch !== 'P' && ch !== 'Y';
+    };
+    SURFACE_MAP.forEach((row, ty) =>
+      [...row].forEach((ch, tx) => {
+        const g = groundTile(ch);
+        const hash = (tx * 73856093) ^ (ty * 19349663);
+        if (isGrass(tx, ty) && g === 0 && (hash & 3) !== 0) {
+          this.add.image(tx * TILE, ty * TILE, 'ground', hash & 3).setOrigin(0).setDepth(-9.9);
+        }
+        const edged = g === 2 || g === 12 || ch === '~';
+        if (!edged) return;
+        const frame = ch === '~' ? 5 : 4;
+        const sides: Array<[number, number, number]> = [[0, -1, 0], [1, 0, 90], [0, 1, 180], [-1, 0, 270]];
+        for (const [dx, dy, angle] of sides) {
+          if (!isGrass(tx + dx, ty + dy)) continue;
+          this.add
+            .image(tx * TILE + TILE / 2, ty * TILE + TILE / 2, 'ground', frame)
+            .setAngle(angle)
+            .setDepth(-9.8);
+        }
+      }),
+    );
   }
 
   /** Bygninger (grupperet, så de kan blive gennemsigtige, når man står bag dem) og høje rekvisitter. */

@@ -15,6 +15,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('tiles', 'assets/tiles.png');
     sheet('tilesheet', 'tiles');
     sheet('crops');
+    sheet('ground');
     this.load.spritesheet('props', 'assets/props.png', { frameWidth: TILE, frameHeight: 56 });
     sheet('player');
     sheet('henrik');

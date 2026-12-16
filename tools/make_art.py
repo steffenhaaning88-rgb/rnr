@@ -1088,3 +1088,47 @@ for i, im in enumerate(PROPS):
     ps.paste(im, (i * T, 0))
 ps.save(OUT / "props.png")
 print("Rekvisitter skrevet")
+
+
+# ================= Overgange og variation på jorden =================
+def fringe(kind, seed):
+    """Græskant der lægges ind over kanten af en sti/brosten/vand. Tegnet langs toppen; roteres i spillet."""
+    rng = random.Random(seed)
+    img = new()
+    d = ImageDraw.Draw(img)
+    base = {"grass": ("#5b8c3a", "#6fa347", "#4a7530"), "shore": ("#c9b27a", "#d9c28a", "#a8925c")}[kind]
+    for x in range(T):
+        h = 2 + int(2 * (1 + math.sin(x * 0.7 + seed)) ) + rng.randrange(0, 3)
+        for y in range(h):
+            img.putpixel((x, y), hexc(base[0] if y < h - 1 else base[2]))
+        if rng.random() < 0.35:
+            img.putpixel((x, h), hexc(base[1]))
+    if kind == "grass":
+        for _ in range(4):  # små strå der stikker ud
+            x = rng.randrange(1, 31)
+            d.line([(x, 3), (x + rng.choice([-1, 0, 1]), 7)], fill=hexc("#6fa347"))
+    return img
+
+
+def grass_variant(seed):
+    img = grass(100 + seed, flowers=False)
+    rng = random.Random(seed)
+    d = ImageDraw.Draw(img)
+    if seed % 3 == 0:  # en lille sten
+        x, y = rng.randrange(4, 26), rng.randrange(4, 26)
+        d.ellipse([x, y, x + 3, y + 2], fill=hexc("#8a8580"))
+    if seed % 4 == 1:  # kløver
+        x, y = rng.randrange(4, 26), rng.randrange(4, 26)
+        for dx, dy in [(0, 0), (2, 0), (1, -2)]:
+            d.ellipse([x + dx, y + dy, x + dx + 2, y + dy + 2], fill=hexc("#7bb251"))
+    return img
+
+
+import math  # noqa: E402
+
+GROUND = [grass_variant(k) for k in range(4)] + [fringe("grass", 3), fringe("shore", 5)]
+gs = Image.new("RGBA", (T * len(GROUND), T))
+for i, im in enumerate(GROUND):
+    gs.paste(im, (i * T, 0))
+gs.save(OUT / "ground.png")
+print("Jord-variation skrevet")

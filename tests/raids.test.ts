@@ -72,4 +72,13 @@ describe('angreb', () => {
     expect(g.state.clock.minute).toBe(23 * 60);
     expect(g.state.raid.active).toBe(true);
   });
+
+  it('et forældet angreb droppes', () => {
+    const g = new Game(newGame());
+    g.advance(18 * 60); // kl. 00 dag 1→ stadig dag 1 indtil 06
+    g.state.raid.pending = { day: 1, party: ['thief'], known: true };
+    g.advanceToNextMorning();
+    g.advance(60);
+    expect(g.state.raid.pending).toBeNull();
+  });
 });

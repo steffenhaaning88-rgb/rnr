@@ -60,6 +60,8 @@ export class UnderworldScene extends Phaser.Scene {
   private showHumidity = false;
   private wantInteract = false;
   private paintAdd: boolean | null = null;
+  /** Monstret, den onde hånd holder (uid), eller null. */
+  private held: number | null = null;
 
   constructor() {
     super('Underworld');
@@ -147,6 +149,7 @@ export class UnderworldScene extends Phaser.Scene {
 
   private setTool(t: Tool): void {
     this.tool = t;
+    this.held = null;
     this.paintAdd = null;
   }
 
@@ -157,8 +160,43 @@ export class UnderworldScene extends Phaser.Scene {
     return idx(x, y);
   }
 
+  /** Den onde hånd: uden værktøj kan man klikke et monster op og klikke det ned et andet sted. */
+  private hand(p: Phaser.Input.Pointer): void {
+    const w = p.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+    if (this.held === null) {
+      for (const [uid, a] of this.monsters) {
+        if (Math.abs(a.sprite.x - w.x) < 14 && w.y < a.sprite.y + 2 && w.y > a.sprite.y - 30) {
+          const m = this.uw.monsters.find((x) => x.uid === uid);
+          if (!m || m.ko) return;
+          this.held = uid;
+          sfx('click');
+          this.session.toast(`Du løfter ${m.name}. Klik på gulvet for at sætte den ned.`);
+          return;
+        }
+      }
+      return;
+    }
+    const i = this.pointerCell(p);
+    if (i === null) return;
+    const err = this.session.sim.dropMonster(this.held, i);
+    if (err) {
+      this.session.toast(err);
+      sfx('fail');
+      return;
+    }
+    const a = this.monsters.get(this.held);
+    const { x, y } = xy(i);
+    if (a) a.sprite.setPosition(cx(x), cy(y) - 30);
+    sfx('thump');
+    this.held = null;
+  }
+
   private paint(p: Phaser.Input.Pointer, first: boolean): void {
-    if (this.tool === 'none' || this.session.dialogOpen || !this.scene.isActive()) return;
+    if (this.session.dialogOpen || !this.scene.isActive()) return;
+    if (this.tool === 'none') {
+      if (first) this.hand(p);
+      return;
+    }
     const i = this.pointerCell(p);
     if (i === null) return;
     const uw = this.uw;
@@ -207,7 +245,7 @@ export class UnderworldScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const s = this.session;
     const dt = dtMs / 1000;
-    s.help = `G grav · K svamp · B kolbe · T/V fælder · X fjern · M fugt · H hjælp   ·   Værktøj: ${TOOL_NAME[this.tool]}`;
+    s.help = `G grav · K svamp · B kolbe · T/V fælder · X fjern · M fugt · H hjælp   ·   Værktøj: ${this.tool === 'none' ? 'Den onde hånd (klik på et monster)' : TOOL_NAME[this.tool]}`;
 
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(this.player, this.keys, dt, PLAYER_SPEED, this.facing, (tx, ty) => {
@@ -490,6 +528,13 @@ export class UnderworldScene extends Phaser.Scene {
 
   private drawMonster(m: Monster, a: Actor, pos: { x: number; y: number }, dt: number, raid: boolean): void {
     const sp = a.sprite;
+    if (this.held === m.uid) {
+      const w = this.input.activePointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+      sp.setPosition(w.x, w.y + 10).setDepth(9500).setAngle(Math.sin(this.time.now / 120) * 10);
+      a.label.setText('').setPosition(sp.x, sp.y - 34);
+      a.bar.clear();
+      return;
+    }
     const dx = pos.x - sp.x;
     const moving = this.follow(a, pos.x, pos.y, dt) || m.path.length > 0;
     if (Math.abs(dx) > 0.5) sp.setFlipX(dx > 0);

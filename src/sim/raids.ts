@@ -214,6 +214,8 @@ function stepOnTrap(uw: UnderworldState, h: Hero, ctx: UwContext): void {
 }
 
 export function tickRaid(raid: RaidState, uw: UnderworldState, ctx: UwContext, day: number, minuteOfDay: number): void {
+  // Et forældet angreb (natten er passeret uden at det startede) droppes.
+  if (raid.pending && raid.pending.day < day) raid.pending = null;
   if (raid.pending && raid.pending.day === day && minuteOfDay === R.startHour * 60) startRaid(raid, uw, ctx.rng, ctx);
   if (!raid.active) return;
   for (const h of uw.heroes) heroAct(uw, h, ctx);

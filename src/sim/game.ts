@@ -8,7 +8,7 @@ import { bridgeBuilderReached, currentGoal, GOALS, shadowLordReached } from './g
 import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
 import {
-  benchAt, buildBench, migrateUnderworld, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
+  benchAt, buildBench, isWalkable, migrateUnderworld, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
   UnderworldState, UwContext,
 } from './underworld';
 
@@ -569,6 +569,20 @@ export class Game {
       else this.inv[k] = (this.inv[k] ?? 0) + back;
     }
     return true;
+  }
+
+  /** "Den onde hånd": løft et monster og sæt det ned et andet sted. */
+  dropMonster(uid: number, cell: number): string | null {
+    const uw = this.state.underworld;
+    const m = uw.monsters.find((x) => x.uid === uid);
+    if (!m) return null;
+    if (!isWalkable(uw, cell)) return 'Monstre kan kun sættes på gulvet';
+    m.cell = cell;
+    m.from = cell;
+    m.path = [];
+    m.task = null;
+    m.step = 1;
+    return null;
   }
 
   /** Klø og ros et monster: bedre humør (én gang om dagen pr. monster). */

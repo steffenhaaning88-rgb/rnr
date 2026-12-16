@@ -4,7 +4,7 @@ import { ClockState, MINUTES_PER_DAY, Phase, phaseAt } from './clock';
 import { Emitter } from './events';
 import { Buyer, CROPS, ITEMS, RECIPE_ORDER, TRAPS } from './items';
 import { maybeScheduleRaid, newRaidState, partyDescription, RaidState, tickRaid } from './raids';
-import { currentGoal, GOALS } from './goals';
+import { bridgeBuilderReached, currentGoal, GOALS, shadowLordReached } from './goals';
 import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
 import {
@@ -178,6 +178,13 @@ export class Game {
   /** Er det aktuelle mål klaret? Så giv belønningen og gå videre til det næste. */
   checkGoals(): void {
     const s = this.state;
+    if (!s.flags?.ending) {
+      const ending = shadowLordReached(s) ? 'shadow' : bridgeBuilderReached(s) ? 'bridge' : null;
+      if (ending) {
+        s.flags = { ...(s.flags ?? {}), ending: true, [ending]: true };
+        this.events.emit('notice', ENDINGS[ending]);
+      }
+    }
     for (let guard = 0; guard < GOALS.length; guard++) {
       const g = currentGoal(s);
       if (!g || !g.done(s)) return;
@@ -564,6 +571,23 @@ export class Game {
     return true;
   }
 
+  /** Klø og ros et monster: bedre humør (én gang om dagen pr. monster). */
+  praise(uid: number): string | null {
+    const m = this.state.underworld.monsters.find((x) => x.uid === uid);
+    if (!m) return null;
+    if (m.ko) return `${m.name} er bevidstløs`;
+    if (m.praisedDay === this.state.clock.day) return `${m.name} har fået ros i dag – mere bliver mistænkeligt`;
+    m.praisedDay = this.state.clock.day;
+    m.mood = Math.min(100, m.mood + 12);
+    const how: Record<string, string> = {
+      imp: `Du klør ${m.name} bag hornene. Den spinder som en ond kat.`,
+      myconid: `Du klapper ${m.name} på hatten. En lille sky af glade sporer.`,
+      golem: `Du banker anerkendende på ${m.name}. Det rumler tilfreds.`,
+    };
+    this.events.emit('log', { text: how[m.kind] ?? `Du roser ${m.name}` });
+    return null;
+  }
+
   // ---- Gem / indlæs ----
 
   save(): string {
@@ -576,6 +600,23 @@ export class Game {
     return new Game(migrate(state));
   }
 }
+
+const ENDINGS = {
+  shadow: {
+    title: 'Slutning: Skyggernes Herre',
+    text:
+      'Solbakke ved det ikke, men byen er din. Apoteket lever af dine eliksirer, smeden af dine "fund", og kroen af de ' +
+      'eventyrere, der aldrig rigtig finder din gård. Borgmester Henrik takker dig for dine flotte græskar.\n\n' +
+      'Du kan spille videre, så længe du vil.',
+  },
+  bridge: {
+    title: 'Slutning: Brobyggeren',
+    text:
+      'En morgen står hele Solbakke ved lemmen – ikke med fakler, men med kurve. Imps hjælper ved høstfesten, Myconiden ' +
+      'giver sporer til Frejas søvnløse kunder, og Lille Ida har endelig fundet sin monsterhule. Overfladen og dybet er venner.\n\n' +
+      'Du kan spille videre, så længe du vil.',
+  },
+};
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);

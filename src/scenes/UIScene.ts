@@ -194,6 +194,7 @@ export class UIScene extends Phaser.Scene {
         '',
         'KÆLDEREN  G: grav · K: svampekammer · B: destillerkolbe · T: spore-mine',
         '          V: slyngplante · X: fjern · M: fugt · E ved hjertet: ny imp',
+        '          E ved et monster: ros det (bedre humør = hurtigere arbejde, bedre eliksirer)',
         '',
         'MISTANKE  25: dyrere frø · 50: inspektion · 75: paladiner · 100: tabt',
         '          Grav om natten. Sælg eksotiske varer med måde. Snak med folk.',

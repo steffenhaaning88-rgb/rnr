@@ -108,3 +108,35 @@ describe('mål og jord', () => {
     expect(g.state.gold).toBe(350);
   });
 });
+
+describe('dybde', () => {
+  it('en Golem kommer, når kælderen er stor og der er krystaller', () => {
+    const g = new Game(newGame());
+    const uw = g.state.underworld;
+    // Grav et stort område ud direkte.
+    let cells = uw.cells.split('');
+    for (let y = 6; y <= 12; y++) for (let x = 2; x <= 12; x++) if (cells[idx(x, y)] === '#') cells[idx(x, y)] = '.';
+    uw.cells = cells.join('');
+    g.state.inventory.crystal = 5;
+    g.advance(18 * 60); // til midnat
+    expect(uw.monsters.some((m) => m.kind === 'golem')).toBe(true);
+  });
+
+  it('ros giver humør én gang om dagen', () => {
+    const g = new Game(newGame());
+    const m = g.state.underworld.monsters[0];
+    m.mood = 50;
+    expect(g.praise(m.uid)).toBeNull();
+    expect(m.mood).toBe(62);
+    expect(g.praise(m.uid)).not.toBeNull();
+  });
+
+  it('Skyggernes Herre udløses ved stor rigdom og lav mistanke', () => {
+    const g = new Game(newGame());
+    let title = '';
+    g.events.on('notice', (n) => (title = n.title));
+    g.state.stats.earned = 9000;
+    g.advance(10);
+    expect(title).toContain('Skyggernes Herre');
+  });
+});

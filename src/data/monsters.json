@@ -3,7 +3,11 @@
     "id": "imp",
     "name": "Imp",
     "minutesPerCell": 2,
-    "jobs": ["harvest", "craft", "dig"],
+    "jobs": [
+      "harvest",
+      "craft",
+      "dig"
+    ],
     "diet": "mushroom",
     "hungerPerHour": 2,
     "eatAt": 60,
@@ -13,13 +17,21 @@
     "hp": 30,
     "damagePerMinute": 0.35,
     "fightsBelowMood": 30,
-    "names": ["Snørkel", "Pip", "Gnav", "Kvæk", "Tudse"]
+    "names": [
+      "Snørkel",
+      "Pip",
+      "Gnav",
+      "Kvæk",
+      "Tudse"
+    ]
   },
   {
     "id": "myconid",
     "name": "Myconid",
     "minutesPerCell": 5,
-    "jobs": ["tend"],
+    "jobs": [
+      "tend"
+    ],
     "diet": "mushroom",
     "hungerPerHour": 1,
     "eatAt": 60,
@@ -27,10 +39,57 @@
     "tendMinutes": 120,
     "hp": 45,
     "damagePerMinute": 0,
-    "spores": { "radius": 2, "sleepMinutes": 90, "cooldown": 120 },
-    "aura": { "growth": 0.4, "radius": 3, "mutation": 0.3 },
-    "prefers": { "humidity": [0.35, 1] },
-    "attractedBy": { "fungusCells": 6, "minHumidity": 0.35 },
-    "names": ["Morkel", "Sporegrethe", "Paddehat"]
+    "spores": {
+      "radius": 2,
+      "sleepMinutes": 90,
+      "cooldown": 120
+    },
+    "aura": {
+      "growth": 0.4,
+      "radius": 3,
+      "mutation": 0.3
+    },
+    "prefers": {
+      "humidity": [
+        0.35,
+        1
+      ]
+    },
+    "attractedBy": {
+      "fungusCells": 6,
+      "minHumidity": 0.35
+    },
+    "names": [
+      "Morkel",
+      "Sporegrethe",
+      "Paddehat"
+    ]
+  },
+  {
+    "id": "golem",
+    "name": "Golem",
+    "minutesPerCell": 4,
+    "jobs": [
+      "dig"
+    ],
+    "diet": "crystal",
+    "hungerPerHour": 0.5,
+    "eatAt": 60,
+    "wage": 6,
+    "digMinutes": 25,
+    "hp": 120,
+    "damagePerMinute": 0.6,
+    "fightsBelowMood": 10,
+    "attractedBy": {
+      "dugCells": 60,
+      "stock": {
+        "crystal": 4
+      }
+    },
+    "names": [
+      "Klippe-Knud",
+      "Granit-Gerda",
+      "Basalt-Bent"
+    ]
   }
 ]

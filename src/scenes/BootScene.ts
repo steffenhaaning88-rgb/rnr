@@ -22,6 +22,7 @@ export class BootScene extends Phaser.Scene {
     sheet('mushrooms');
     sheet('imp');
     sheet('myconid');
+    sheet('golem');
   }
 
   create(): void {
@@ -36,11 +37,11 @@ export class BootScene extends Phaser.Scene {
         });
       });
     }
-    for (const who of ['imp', 'myconid']) {
+    for (const who of ['imp', 'myconid', 'golem']) {
       this.anims.create({
         key: `${who}-walk`,
         frames: this.anims.generateFrameNumbers(who, { frames: [1, 0, 2, 0] }),
-        frameRate: who === 'imp' ? 10 : 5,
+        frameRate: who === 'imp' ? 10 : who === 'golem' ? 4 : 5,
         repeat: -1,
       });
     }

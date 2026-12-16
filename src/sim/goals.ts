@@ -113,7 +113,25 @@ export const GOALS: Goal[] = [
     reward: 100,
     done: (s) => stat(s, 'earned') >= 3000,
   },
+  {
+    id: 'ending',
+    text: 'Vælg din vej: Skyggernes Herre eller Brobyggeren',
+    hint: 'Herre: tjen 8.000 guld med mistanke under 40. Brobygger: omdømme 90, venskab med alle fire, 3 × Catch & Release og ingen forsvundne helte.',
+    reward: 0,
+    done: (s) => !!s.flags?.ending,
+  },
 ];
+
+/** Skyggernes Herre: rig og uopdaget. */
+export function shadowLordReached(s: GameState): boolean {
+  return stat(s, 'earned') >= 8000 && s.suspicion.value < 40;
+}
+
+/** Brobyggeren: elsket af byen, uden at nogen er kommet til skade. */
+export function bridgeBuilderReached(s: GameState): boolean {
+  const friends = Object.values(s.npcs).every((n) => n.friendship >= 8);
+  return s.reputation >= 90 && friends && stat(s, 'released') >= 3 && stat(s, 'captured') === 0;
+}
 
 /** Det første mål, der ikke er klaret endnu. */
 export function currentGoal(s: GameState): Goal | null {

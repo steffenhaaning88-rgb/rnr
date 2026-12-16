@@ -34,7 +34,7 @@ export interface MonsterDef {
   spores?: { radius: number; sleepMinutes: number; cooldown: number };
   aura?: { growth: number; radius: number; mutation: number };
   prefers?: { humidity: [number, number] };
-  attractedBy?: { fungusCells: number; minHumidity: number };
+  attractedBy?: { fungusCells?: number; minHumidity?: number; dugCells?: number; stock?: Record<string, number> };
   names: string[];
 }
 
@@ -70,6 +70,8 @@ export interface Monster {
   /** Slået bevidstløs under et angreb – kommer sig ved daggry. */
   ko: boolean;
   sporeCooldown: number;
+  /** Dagen, spilleren sidst roste monstret. */
+  praisedDay?: number;
 }
 
 export interface Bench {
@@ -677,13 +679,29 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
     for (const def of Object.values(MONSTERS)) {
       const a = def.attractedBy;
       if (!a || uw.monsters.some((m) => m.kind === def.id)) continue;
-      const f = fungusStats(uw);
-      if (f.cells >= a.fungusCells && f.humidity >= a.minHumidity) {
+      const why = attracted(uw, a, ctx.inv());
+      if (why) {
         const m = spawn(uw, def.id, ctx.rng);
-        ctx.log(`${m.name} (${def.name}) er kravlet op gennem hjertets portal, lokket af det fugtige svampekammer.`);
+        ctx.log(`${m.name} (${def.name}) er kravlet op gennem hjertets portal, lokket af ${why}.`);
       }
     }
   }
+}
+
+/** Opfylder kælderen et monsters krav? Returnerer en beskrivelse af lokkemaden, ellers null. */
+function attracted(uw: UnderworldState, a: NonNullable<MonsterDef['attractedBy']>, inv: Record<string, number>): string | null {
+  if (a.fungusCells !== undefined) {
+    const f = fungusStats(uw);
+    if (f.cells < a.fungusCells || f.humidity < (a.minHumidity ?? 0)) return null;
+    return 'det fugtige svampekammer';
+  }
+  if (a.dugCells !== undefined) {
+    const dug = uw.cells.split('').filter((c) => c === '.' || c === 'f' || c === 'k').length;
+    if (dug < a.dugCells) return null;
+    for (const [k, n] of Object.entries(a.stock ?? {})) if ((inv[k] ?? 0) < n) return null;
+    return 'de dybe gange og duften af krystaller';
+  }
+  return null;
 }
 
 function growMushrooms(uw: UnderworldState, rng: Rng): void {

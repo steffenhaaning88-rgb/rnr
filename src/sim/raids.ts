@@ -239,6 +239,7 @@ export function resolveRaid(raid: RaidState, uw: UnderworldState, ctx: UwContext
       for (const [k, n] of Object.entries(h.loot)) inv[k] = (inv[k] ?? 0) + n;
       ctx.changeGold(h.goldTaken);
       ctx.suspicion(S.captured, `${h.name} er forsvundet sporløst`);
+      ctx.stat('captured');
       lines.push(`${who} blev overmandet. Hans våben ligger nu på dit lager – smeden Torben spørger ikke.`);
     } else {
       // Sovende eller bundet: Catch & Release – han vågner i skoven og tror, han er faret vild.

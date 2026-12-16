@@ -796,7 +796,29 @@ def myconid(frame):
     return img
 
 
-for name, fn in [("imp", imp), ("myconid", myconid)]:
+def golem(frame):
+    img = new()
+    d = ImageDraw.Draw(img)
+    stone, dark, light = hexc("#7d7a72"), hexc("#4f4c46"), hexc("#a19d93")
+    out = hexc("#26241f")
+    bob = {0: 0, 1: -1, 2: 0}[frame]
+    d.ellipse([5, 27, 27, 31], fill=(0, 0, 0, 80))
+    la, lb = {0: (0, 0), 1: (-1, 1), 2: (1, -1)}[frame]
+    d.rectangle([9 + la, 22, 14 + la, 29], fill=dark, outline=out)
+    d.rectangle([18 + lb, 22, 23 + lb, 29], fill=dark, outline=out)
+    d.rounded_rectangle([6, 9 + bob, 26, 25 + bob], radius=4, fill=stone, outline=out)
+    d.line([(9, 15 + bob), (14, 18 + bob), (12, 22 + bob)], fill=dark)
+    d.line([(20, 12 + bob), (23, 17 + bob)], fill=dark)
+    d.rounded_rectangle([10, 2 + bob, 22, 11 + bob], radius=3, fill=light, outline=out)
+    d.rectangle([12, 6 + bob, 14, 7 + bob], fill=hexc("#6fd6e0"))
+    d.rectangle([18, 6 + bob, 20, 7 + bob], fill=hexc("#6fd6e0"))
+    d.rounded_rectangle([1, 11 + bob, 6, 24 + bob], radius=2, fill=stone, outline=out)
+    d.rounded_rectangle([26, 11 + bob, 31, 24 + bob], radius=2, fill=stone, outline=out)
+    d.polygon([(15, 13 + bob), (17, 13 + bob), (16, 17 + bob)], fill=hexc("#6fd6e0"))
+    return img
+
+
+for name, fn in [("imp", imp), ("myconid", myconid), ("golem", golem)]:
     sh = Image.new("RGBA", (T * 3, T))
     for f in range(3):
         sh.paste(fn(f), (f * T, 0))

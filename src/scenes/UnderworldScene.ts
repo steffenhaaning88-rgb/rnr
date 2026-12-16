@@ -35,7 +35,7 @@ interface Actor {
   bar: Phaser.GameObjects.Graphics;
 }
 
-type Near = { kind: 'ladder' | 'heart' | 'bench' | null; cell: number };
+type Near = { kind: 'ladder' | 'heart' | 'bench' | 'monster' | null; cell: number; uid?: number };
 
 /** Underverdenen bag lemmen: grav, indret rum, byg, læg fælder og se monstrene arbejde og kæmpe. */
 export class UnderworldScene extends Phaser.Scene {
@@ -236,6 +236,11 @@ export class UnderworldScene extends Phaser.Scene {
   /** Hvad står spilleren ved: stigen, hjertet eller en kolbe? */
   private nearThing(): Near {
     const here = standingCell(this.player), ahead = facingCell(this.player, this.facing);
+    // Et monster lige foran?
+    const ahx = cx(ahead.tx), ahy = cy(ahead.ty);
+    for (const [uid, a] of this.monsters) {
+      if (Math.hypot(a.sprite.x - ahx, a.sprite.y - ahy) < 20) return { kind: 'monster', cell: -1, uid };
+    }
     for (const c of [ahead, here]) {
       if (c.tx < 0 || c.ty < 0 || c.tx >= UW_W || c.ty >= UW_H) continue;
       const i = idx(c.tx, c.ty);
@@ -262,6 +267,14 @@ export class UnderworldScene extends Phaser.Scene {
     } else if (near.kind === 'bench') {
       const err = g.cycleRecipe(near.cell);
       if (err) this.session.toast(err);
+    } else if (near.kind === 'monster' && near.uid !== undefined) {
+      const err = g.praise(near.uid);
+      if (err) this.session.toast(err);
+      else {
+        sfx('talk');
+        const a = this.monsters.get(near.uid);
+        if (a) this.hearts(a.sprite.x, a.sprite.y - 30);
+      }
     }
   }
 
@@ -274,6 +287,10 @@ export class UnderworldScene extends Phaser.Scene {
       if (near.kind === 'ladder') s.hint = 'E: Gå op ad stigen';
       else if (near.kind === 'heart') s.hint = `E: Lok en ny imp op gennem hjertet (${g.impCost()} guld)`;
       else if (near.kind === 'bench') s.hint = `E: Skift opskrift (nu: ${this.recipeName(near.cell)})`;
+      else if (near.kind === 'monster') {
+        const m = this.uw.monsters.find((x) => x.uid === near.uid);
+        if (m) s.hint = `E: Ros ${m.name} (${MONSTERS[m.kind].name}) · humør ${m.mood}`;
+      }
       else {
         const f = fungusStats(this.uw);
         s.hint = f.cells ? `Svampekammer: ${f.cells} felter · gennemsnitlig fugt ${(f.humidity * 100).toFixed(0)} %` : '';
@@ -360,6 +377,17 @@ export class UnderworldScene extends Phaser.Scene {
         label.destroy();
         this.benchLabels.delete(cell);
       }
+    }
+  }
+
+  /** Små hjerter, når et monster får ros. */
+  private hearts(x: number, y: number): void {
+    for (let k = 0; k < 4; k++) {
+      const t = this.add
+        .text(x + Phaser.Math.Between(-8, 8), y, '♥', { fontFamily: 'monospace', fontSize: '10px', color: '#ff7a9a', resolution: 2 })
+        .setOrigin(0.5)
+        .setDepth(9200);
+      this.tweens.add({ targets: t, y: y - 20, alpha: 0, delay: k * 120, duration: 900, onComplete: () => t.destroy() });
     }
   }
 

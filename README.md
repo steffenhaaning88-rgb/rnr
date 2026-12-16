@@ -31,7 +31,9 @@ npm run build    # bygger til dist/
 Salgsboden tager kartofler, græskar og svampe. Apotekeren Freja køber eliksirer og søvnsvampe, smeden Torben køber krystaller og heltevåben – bare tal med dem.
 
 **I kælderen:** G: grav · K: svampekammer · B: destillerkolbe (klik igen for at skifte opskrift) · T: spore-mine · V: slyngplante · X: fjern · M: vis fugt.
-E ved hjertet: lok en ny imp op · E ved en kolbe: skift opskrift · E ved stigen: op.
+E ved hjertet: lok en ny imp op · E ved en kolbe: skift opskrift · E ved et monster: ros det · E ved stigen: op.
+
+H viser en hjælpeskærm med alle taster. N slår lyden fra/til.
 
 ## Opbygning
 
@@ -56,3 +58,8 @@ E ved hjertet: lok en ny imp op · E ved en kolbe: skift opskrift · E ved stige
   rekruttering af imps, Apotekeren Freja og Smeden Torben.
 - **Trin 5 ✔** Angreb: Kroejer Astrid fortæller rygter, helte (kriger og tyv) kommer kl. 23, spore-miner og
   slyngplanter, monstre kæmper og binder sovende helte, Catch & Release ved daggry, morgenrapport.
+- **Polering ✔** Titelskærm og intro, mål-system (14 mål med belønninger), to slutninger (Skyggernes Herre og
+  Brobyggeren), mistankens konsekvenser (dyrere frø, Kaptajn Vagns inspektion, paladiner, spil slut),
+  jordkøb på rådhuset, Golem (graver hurtigt, spiser krystaller), ros til monstre, lyd (Web Audio),
+  lys om natten, vægge med dybde, partikler, rekvisitter og hjælpeskærm.
+

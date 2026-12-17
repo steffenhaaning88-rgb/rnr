@@ -125,3 +125,6 @@ H viser en hjælpeskærm med alle taster. N slår lyden fra/til.
 - **Flere svampevenner ✔** – op til 3 Myconider pr. etage (kælderen og Krystalgrotterne). Nr. 1, 2 og 3 kræver
   6, 14 og 24 svampefelter. De kommer selv ved midnat, eller du kan plante en sporeknop ved hjertet
   (150 guld + 5 svampe). Deres virkning lægger sig ikke oven i hinanden, så de spreder sig ud og passer hver sit kammer.
+- **Hjælp i spillet ✔** – E ved et monster: "Hvordan har du det?" forklarer, hvorfor det strejker, sulter eller
+  er sur (tomt lager, manglende løn, for tørt/varmt, kan ikke nå hjertet …) og hvad du kan gøre. H åbner en
+  håndbog om monstre, mistanke, svampe og eliksirer, helte, hjertet og etagerne, gården og byen.

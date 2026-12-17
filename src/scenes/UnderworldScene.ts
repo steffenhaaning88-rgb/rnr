@@ -4,7 +4,7 @@ import { sfx } from '../audio';
 import { heartMenu, jailMenu } from './menus';
 import { RECIPES, TRAPS } from '../sim/items';
 import {
-  benchAt, cellAt, Cell, DIGGABLE, fungusStats, heartCell, Hero, humidity, idx, isWalkable, Monster, MONSTERS, toggleFungus,
+  benchAt, cellAt, Cell, diagnose, DIGGABLE, fungusStats, heartCell, Hero, humidity, idx, isWalkable, Monster, MONSTERS, toggleFungus,
   toggleMark, trapAt, UW_H, UW_W, xy,
 } from '../sim/underworld';
 import { Dir, facingCell, getSession, MoveKeys, movePlayer, Session, standingCell, TILE } from './shared';
@@ -345,7 +345,7 @@ export class UnderworldScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const s = this.session;
     const dt = dtMs / 1000;
-    s.help = `Værktøj: ${this.tool === 'none' ? 'den onde hånd' : TOOL_NAME[this.tool]}   ·   Tab: oversigt · H: hjælp (alle taster)`;
+    s.help = `Værktøj: ${this.tool === 'none' ? 'den onde hånd' : TOOL_NAME[this.tool]}   ·   Tab: oversigt · H: håndbog`;
 
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(
@@ -476,13 +476,30 @@ export class UnderworldScene extends Phaser.Scene {
     } else if (near.kind === 'jail') {
       jailMenu(this.session, near.cell);
     } else if (near.kind === 'monster' && near.uid !== undefined) {
-      const err = g.praise(near.uid);
-      if (err) this.session.toast(err);
-      else {
-        sfx('talk');
-        const a = this.monsters.get(near.uid);
-        if (a) this.hearts(a.sprite.x, a.sprite.y - 30);
-      }
+      const m = this.uw.monsters.find((x) => x.uid === near.uid);
+      if (!m) return;
+      const uid = near.uid;
+      const praise = () => {
+        const err = g.praise(uid);
+        if (err) this.session.toast(err);
+        else {
+          sfx('talk');
+          const a = this.monsters.get(uid);
+          if (a) this.hearts(a.sprite.x, a.sprite.y - 30);
+        }
+      };
+      const ask = () => {
+        const d = diagnose(this.uw, m, g.inv, g.phase === 'day');
+        this.session.dialog(`${m.name} (${MONSTERS[m.kind].name})`, `${d.summary}\n\n${d.lines.join('\n')}`);
+      };
+      this.session.menu(
+        `${m.name} (${MONSTERS[m.kind].name})`,
+        [
+          { label: 'Hvordan har du det?', run: ask },
+          { label: m.praisedDay === g.state.clock.day ? 'Ros (har fået ros i dag)' : 'Ros (+12 humør)', disabled: m.praisedDay === g.state.clock.day || m.ko, run: praise },
+        ],
+        `Humør ${Math.round(m.mood)} · sult ${Math.round(m.hunger)}${m.striking ? ' · STREJKER' : ''}${m.ko ? ' · bevidstløs' : ''}`,
+      );
     }
   }
 
@@ -506,7 +523,7 @@ export class UnderworldScene extends Phaser.Scene {
       }
       else if (near.kind === 'monster') {
         const m = this.uw.monsters.find((x) => x.uid === near.uid);
-        if (m) s.hint = `E: Ros ${m.name} (${MONSTERS[m.kind].name}) · humør ${m.mood}`;
+        if (m) s.hint = `E: ${m.name} (${MONSTERS[m.kind].name}) · humør ${Math.round(m.mood)}${m.striking ? ' · STREJKER' : ''}`;
       }
       else {
         const f = fungusStats(this.uw);

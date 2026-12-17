@@ -98,6 +98,8 @@ export interface Monster {
   praisedDay?: number;
   /** Har et imp-våben (mere skade, graver hurtigere). */
   weapon?: boolean;
+  /** Kom sig efter at være slået bevidstløs i nat. */
+  recovered?: boolean;
 }
 
 export interface Bench {
@@ -164,6 +166,8 @@ export interface UnderworldState {
   vaultOpened?: boolean;
   /** Etage: 1 = kælderen, 2 = Glødehulerne, 3 = Krystalgrotterne. */
   depth?: number;
+  /** Fik monstrene ikke løn ved sidste lønningsdag? */
+  unpaid?: boolean;
 }
 
 export interface UwContext {
@@ -910,9 +914,11 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
       ctx.changeGold(-total);
       for (const m of uw.monsters) m.mood = Math.min(100, m.mood + 2);
       ctx.log(`Lønningsdag: ${total} guld til monstrene`);
+      uw.unpaid = false;
     } else {
       for (const m of uw.monsters) m.mood = Math.max(0, m.mood - balance.underworld.unpaidMoodLoss);
       ctx.log(`Ingen løn i dag (${total} guld mangler) – monstrene surmuler`);
+      uw.unpaid = true;
     }
   }
 
@@ -934,7 +940,9 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
       if (g && !m.striking) inv.compost = (inv.compost ?? 0) + g;
     }
     for (const m of uw.monsters) {
+      m.recovered = false;
       if (m.ko) {
+        m.recovered = true;
         m.ko = false;
         m.hp = MONSTERS[m.kind].hp;
         m.mood = Math.max(0, m.mood - balance.underworld.koMoodLoss);
@@ -1015,3 +1023,55 @@ export function tickUnderworld(uw: UnderworldState, ctx: UwContext, minuteOfDay:
 }
 
 export { TRAPS };
+
+const DIET_NAME: Record<string, string> = {
+  mushroom: 'svampe', crystal: 'krystaller', egg: 'æg', beet: 'blodroer', emberpepper: 'glødepeber',
+};
+
+/**
+ * "Hvordan har du det?" – en forklaring på monstrets tilstand og hvad spilleren kan gøre ved det.
+ * Returnerer et kort resumé og en liste af årsager med gode råd.
+ */
+export function diagnose(uw: UnderworldState, m: Monster, inv: Record<string, number>, isDay: boolean): { summary: string; lines: string[] } {
+  const def = MONSTERS[m.kind];
+  const B = balance.underworld;
+  const lines: string[] = [];
+  const food = DIET_NAME[def.diet] ?? def.diet;
+  const stock = inv[def.diet] ?? 0;
+
+  if (m.ko) lines.push(`• Bevidstløs efter en kamp. Vågner ved daggry (kl. 06), men mister ${B.koMoodLoss} humør.`);
+  if (m.recovered) lines.push(`• Blev slået bevidstløs i nat og er stadig mørbanket (−${B.koMoodLoss} humør). Flere vagter eller fælder skåner monstrene.`);
+  if (m.hunger >= 90) {
+    lines.push(
+      stock > 0
+        ? `• Sulter (${Math.round(m.hunger)}). Der er ${food} på lageret, men kan den nå hjertet? Grav en gang dertil.`
+        : `• Sulter (${Math.round(m.hunger)}) og mister ${B.moodLossWhenStarving} humør i timen. Den spiser ${food} – og lageret er tomt!`,
+    );
+  } else if (m.hunger >= def.eatAt && stock === 0) {
+    lines.push(`• Er sulten og vil have ${food}, men der er ingen på lageret.`);
+  }
+  if (uw.unpaid) lines.push(`• Fik ingen løn ved sidste lønningsdag (kl. 18): −${B.unpaidMoodLoss} humør. Sørg for guld nok til lønnen (${def.wage} guld til denne).`);
+  const pref = def.prefers?.humidity;
+  if (pref) {
+    const h = humidity(uw)[m.cell];
+    if (h < pref[0]) lines.push(`• For tørt her (fugt ${Math.round(h * 100)} %). Den vil gerne være mindst ${Math.round(pref[0] * 100)} % – byg svampekammeret nær en vandåre (M viser fugten).`);
+  }
+  if ((uw.depth ?? 1) === 2 && m.kind !== 'salamander' && heat(uw)[m.cell] > 0.6) lines.push('• Det er alt for varmt så tæt på lavaen. Hold den lidt væk fra lavaen.');
+  if (def.nocturnal && isDay) lines.push('• Sover om dagen – det er helt normalt for en vampyr.');
+  const prev = bfs(uw, m.cell);
+  if (standNextTo(prev, heartCell(uw)) === null && !m.ko) lines.push('• Kan ikke nå hjertet (eller hjertesplinten) og kan derfor ikke spise. Grav en vej!');
+  if (!m.task && !m.striking && !m.ko && def.jobs.includes('dig') && uw.marks.length === 0) lines.push('• Har intet at lave: markér klipper med G, så den kan grave.');
+
+  let summary: string;
+  if (m.ko) summary = `${m.name} er bevidstløs.`;
+  else if (m.striking)
+    summary = `${m.name} STREJKER, fordi humøret er nede på ${Math.round(m.mood)} (under ${B.strikeBelowMood}). Den går i gang igen, når humøret er over ${B.strikeBelowMood}.`;
+  else if (m.mood < 40) summary = `${m.name} er sur (humør ${Math.round(m.mood)}). Under ${B.strikeBelowMood} går den i strejke.`;
+  else summary = `${m.name} har det fint (humør ${Math.round(m.mood)}, sult ${Math.round(m.hunger)}).`;
+
+  if ((m.striking || m.mood < 40) && !m.ko) {
+    lines.push('• Humøret stiger igen 1 point i timen, når den er mæt, og 2 på lønningsdagen. Ros den (én gang om dagen) for +12.');
+  }
+  if (!lines.length) lines.push('• Ingen problemer. Mæt, betalt og glad.');
+  return { summary, lines };
+}

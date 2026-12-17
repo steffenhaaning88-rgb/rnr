@@ -8,6 +8,7 @@ import { partyDescription } from '../sim/raids';
 import { MONSTERS } from '../sim/underworld';
 import { getSession, MenuOption, SAVE_KEY, Session, SPEEDS } from './shared';
 import { gateMenu } from './menus';
+import { handbookMenu } from './handbook';
 
 const W = 960, H = 540;
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: '#f3ead7' };
@@ -120,7 +121,10 @@ export class UIScene extends Phaser.Scene {
     kb.on('keydown-ONE', () => !this.menuBox.visible && (s.speed = 0));
     kb.on('keydown-TWO', () => !this.menuBox.visible && (s.speed = 1));
     kb.on('keydown-THREE', () => !this.menuBox.visible && (s.speed = 2));
-    kb.on('keydown-H', () => this.helpBox.setVisible(!this.helpBox.visible));
+    kb.on('keydown-H', () => {
+      if (this.helpBox.visible) this.helpBox.setVisible(false);
+      else if (!this.menuBox.visible && !this.dialog.visible) handbookMenu(s, () => this.helpBox.setVisible(true));
+    });
     kb.on('keydown-N', () => this.toast(toggleMute() ? 'Lyd slået fra' : 'Lyd slået til', false));
     kb.on('keydown-ENTER', () => {
       if (this.gameOver.visible) {
@@ -259,7 +263,7 @@ export class UIScene extends Phaser.Scene {
         'KÆLDEREN  G: grav · K: svampekammer · B: destillerkolbe · J: fangecelle · M: fugt',
         '          Fælder: T spore-mine · V slyngplante · U honninggulv · F faldlem · X: fjern',
         '          E ved hjertet: imps, dvale, velgørenhed, flyt hjertet',
-        '          E ved et monster: ros det (bedre humør = hurtigere arbejde, bedre eliksirer)',
+        '          E ved et monster: ros det eller spørg, hvordan det har det',
         '          Uden værktøj: klik et monster op og klik det ned et andet sted (den onde hånd)',
         '',
         'MISTANKE  25: dyrere frø · 50: inspektion · 75: paladiner · 100: tabt',

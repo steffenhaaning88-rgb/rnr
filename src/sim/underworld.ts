@@ -128,6 +128,8 @@ export interface Hero {
   goldTaken: number;
   /** Minutter tilbage, hvor helten går langsomt (honninggulv). */
   slowed?: number;
+  /** Gammel fjende, der er vendt tilbage (0 = ny). */
+  level?: number;
 }
 
 export interface UnderworldState {

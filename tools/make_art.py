@@ -578,6 +578,8 @@ LOOKS_EXTRA = {
                  hair="#5a3d22", hat="helmet", belt="#e8c66a", girth=1),
     "ida": dict(skin="#f2c9a4", shirt="#d9534f", shirt_dark="#a83e3b", pants="#3f6fb0", boots="#5a3d22",
                 hair="#e8b84a", hat="bun", belt="#f4efe2"),
+    "malthe": dict(skin="#e0c0a0", shirt="#4a4a52", shirt_dark="#34343a", pants="#34343a", boots="#1a1a1e",
+                   hair="#2b2b30", hat="hood", hood="#3a3a42", mask="#e0c0a0", belt="#8f2f2a", girth=1),
     "thief": dict(skin="#e3b48c", shirt="#3c4a35", shirt_dark="#2c3727", pants="#2b2a26", boots="#1a1916",
                   hair="#2b2a26", hat="hood", hood="#2f3b2c", belt="#5a3d22"),
 }
@@ -1396,7 +1398,7 @@ def outline_sheet(path, color=(26, 18, 14, 255)):
     out.save(path)
 
 
-for name in ["player", "henrik", "astrid", "freja", "torben", "warrior", "thief", "paladin", "vagn", "ida", "imp", "myconid", "golem",
+for name in ["player", "henrik", "astrid", "freja", "torben", "warrior", "thief", "paladin", "vagn", "ida", "malthe", "imp", "myconid", "golem",
              "gargoyle", "hellhound", "imp_armed"]:
     outline_sheet(OUT / f"{name}.png")
 print("Konturer tilføjet")

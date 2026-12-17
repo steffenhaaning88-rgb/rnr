@@ -31,6 +31,7 @@ const NPC_PLACES: Record<string, { home: { tx: number; ty: number }; spots?: Arr
     spots: [{ tx: 7, ty: 8 }, { tx: 14, ty: 9 }, { tx: 12, ty: 5 }, { tx: 16, ty: 12 }, { tx: 8, ty: 13 }, { tx: 3, ty: 11 }],
     face: 'down',
   },
+  malthe: { home: { tx: 32, ty: 9 }, spots: [{ tx: 12, ty: 10 }, { tx: 20, ty: 7 }, { tx: 31, ty: 10 }, { tx: 10, ty: 14 }], face: 'down' },
   vagn: {
     home: { tx: 23, ty: 11 },
     spots: [{ tx: 6, ty: 11 }, { tx: 15, ty: 11 }, { tx: 11, ty: 5 }, { tx: 6, ty: 6 }, { tx: 20, ty: 12 }],
@@ -409,7 +410,7 @@ export class SurfaceScene extends Phaser.Scene {
       case 'hatch': {
         const R = balance.social.witnessTiles * TILE;
         const watcher = this.npcs.find(
-          (n) => (n.id === 'vagn' || n.id === 'ida') && n.sprite.visible && Math.hypot(n.sprite.x - this.player.x, n.sprite.y - this.player.y) < R,
+          (n) => (n.id === 'vagn' || n.id === 'ida' || n.id === 'malthe') && n.sprite.visible && Math.hypot(n.sprite.x - this.player.x, n.sprite.y - this.player.y) < R,
         );
         return watcher ? `E: Gå ned i kælderen – PAS PÅ, ${NPCS[watcher.id].name} kigger!` : 'E: Gå ned i kælderen';
       }
@@ -499,7 +500,7 @@ export class SurfaceScene extends Phaser.Scene {
         sfx('door');
         const R = balance.social.witnessTiles * TILE;
         const seen = this.npcs
-          .filter((n) => (n.id === 'vagn' || n.id === 'ida') && n.sprite.visible)
+          .filter((n) => (n.id === 'vagn' || n.id === 'ida' || n.id === 'malthe') && n.sprite.visible)
           .filter((n) => Math.hypot(n.sprite.x - this.player.x, n.sprite.y - this.player.y) < R * (n.id === 'vagn' && perk(g, 'vagn', 3) ? 0.5 : 1))
           .map((n) => n.id);
         g.witnessHatch(seen);

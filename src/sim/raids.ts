@@ -34,13 +34,25 @@ for (const h of Object.values(HEROES)) {
 
 export interface RaidState {
   /** Næste planlagte angreb: natten mellem `day` og `day + 1`, kl. 23. */
-  pending: { day: number; party: string[]; known: boolean } | null;
+  pending: { day: number; party: string[]; known: boolean; named?: Array<{ slot: number; name: string; level: number }> } | null;
   active: boolean;
   /** Seneste rapport, vises for spilleren om morgenen. */
   report: string[] | null;
   history: number;
   /** Tidligste dag, et nyt angreb kan planlægges. */
   nextEarliest?: number;
+  /** Helte, der slap væk – de kommer igen, stærkere. */
+  nemeses?: Array<{ name: string; kind: string; level: number }>;
+  /** Heltelaugets styrke: vokser, når helte forsvinder eller slipper væk med historier. */
+  guild?: number;
+  /** År 3: der er altid en paladin med. */
+  alwaysPaladin?: boolean;
+}
+
+export const NEMESIS_TITLE = ['', 'den Hævngerrige', 'den Arrede', 'den Ustoppelige'];
+
+export function heroTitle(name: string, level: number): string {
+  return level > 0 ? `${name} ${NEMESIS_TITLE[Math.min(3, level)]}` : name;
 }
 
 export function newRaidState(): RaidState {
@@ -52,40 +64,54 @@ const R = balance.raids;
 /** Kaldes ved daggry: skal der planlægges et nyt angreb? Rigdom tiltrækker eventyrere. */
 export function maybeScheduleRaid(raid: RaidState, day: number, wealth: number, suspicion: number, rng: Rng, smaller = false): void {
   if (raid.pending || raid.active || day < R.firstDay || day < (raid.nextEarliest ?? 0)) return;
-  const chance = Math.min(R.maxChance, R.baseChance + wealth / R.wealthDivisor + suspicion / 400);
+  const guild = raid.guild ?? 0;
+  const chance = Math.min(R.maxChance + 0.15, R.baseChance + wealth / R.wealthDivisor + suspicion / 400 + guild * 0.02);
   if (!rng.chance(chance)) return;
-  const size = Math.max(1, (day < 8 ? 1 : day < 16 ? 2 : 3) - (smaller ? 1 : 0));
+  const size = Math.max(1, (day < 8 ? 1 : day < 16 ? 2 : 3) + Math.floor(guild / 4) - (smaller ? 1 : 0));
   const party: string[] = [];
   for (let i = 0; i < size; i++) party.push(rng.chance(0.5) ? 'warrior' : 'thief');
   // Ved høj mistanke sender byen en paladin med.
-  if (suspicion >= 75) party.push('paladin');
+  if (suspicion >= 75 || raid.alwaysPaladin) party.push('paladin');
   raid.pending = { day: day + R.daysAhead, party, known: false };
+  // En gammel fjende vender tilbage?
+  const nem = raid.nemeses ?? [];
+  if (nem.length && rng.chance(0.45)) {
+    const n = nem[Math.floor(rng.next() * nem.length)];
+    party[0] = n.kind;
+    raid.pending.named = [{ slot: 0, name: n.name, level: n.level }];
+  }
 }
 
-export function partyDescription(party: string[]): string {
+export function partyDescription(party: string[], named: Array<{ slot: number; name: string; level: number }> = []): string {
   const count: Record<string, number> = {};
-  for (const p of party) count[p] = (count[p] ?? 0) + 1;
+  party.forEach((p, i) => {
+    if (!named.some((n) => n.slot === i)) count[p] = (count[p] ?? 0) + 1;
+  });
+  const names = named.map((n) => `${heroTitle(n.name, n.level)} (${HEROES[party[n.slot]].name.toLowerCase()})`);
   const words = Object.entries(count).map(([k, n]) => {
     const name = HEROES[k].name.toLowerCase();
     const plural: Record<string, string> = { thief: 'tyve', warrior: 'krigere', paladin: 'paladiner' };
     return n === 1 ? `en ${name}` : `${n} ${plural[k]}`;
   });
-  return words.join(' og ');
+  return [...names, ...words].join(' og ');
 }
 
 export function startRaid(raid: RaidState, uw: UnderworldState, rng: Rng, ctx: UwContext): void {
   if (!raid.pending) return;
   const ladder = ladderCell(uw);
   const used = new Set<string>();
-  for (const kind of raid.pending.party) {
+  raid.pending.party.forEach((kind, slot) => {
     const def = HEROES[kind];
-    const name = def.names.filter((n) => !used.has(n))[Math.floor(rng.next() * def.names.length)] ?? def.names[0];
+    const named = raid.pending!.named?.find((n) => n.slot === slot);
+    const name = named?.name ?? def.names.filter((n) => !used.has(n))[Math.floor(rng.next() * def.names.length)] ?? def.names[0];
     used.add(name);
+    const level = named?.level ?? 0;
+    const hp = Math.round(def.hp * (1 + 0.35 * level));
     uw.heroes.push({
-      uid: uw.nextUid++, kind, name, cell: ladder, from: ladder, step: 1, path: [], hp: def.hp, maxHp: def.hp,
-      asleep: 0, rooted: 0, bound: false, beaten: false, escaped: false, fleeing: false, loot: {}, goldTaken: 0,
+      uid: uw.nextUid++, kind, name, cell: ladder, from: ladder, step: 1, path: [], hp, maxHp: hp,
+      asleep: 0, rooted: 0, bound: false, beaten: false, escaped: false, fleeing: false, loot: {}, goldTaken: 0, level,
     });
-  }
+  });
   raid.pending = null;
   raid.active = true;
   ctx.log(`⚔ Eventyrere er kommet ned gennem lemmen!`);
@@ -117,7 +143,7 @@ function heroAct(uw: UnderworldState, h: Hero, ctx: UwContext): void {
   // Angrib et monster ved siden af (kun bevidste monstre).
   const foe = uw.monsters.find((m) => !m.ko && dist(m.cell, h.cell) <= 1);
   if (foe) {
-    foe.hp -= def.damagePerMinute;
+    foe.hp -= def.damagePerMinute * (1 + 0.25 * (h.level ?? 0));
     if (h.kind === 'thief' && !h.fleeing && h.hp < h.maxHp * 0.8) h.fleeing = true;
     return;
   }
@@ -241,9 +267,22 @@ export function resolveRaid(raid: RaidState, uw: UnderworldState, ctx: UwContext
   const S = R.suspicion;
   const lines: string[] = [];
   const inv = ctx.inv();
+  raid.nemeses ??= [];
   for (const h of uw.heroes) {
     const def = HEROES[h.kind];
-    const who = `${h.name} (${def.name.toLowerCase()})`;
+    const lvl = h.level ?? 0;
+    const who = `${heroTitle(h.name, lvl)} (${def.name.toLowerCase()})`;
+    const known = raid.nemeses.find((n) => n.name === h.name);
+    if (h.escaped) {
+      // Han kommer igen – stærkere og med en historie at fortælle i heltelauget.
+      if (known) known.level = Math.min(3, known.level + 1);
+      else raid.nemeses.push({ name: h.name, kind: h.kind, level: 1 });
+      raid.guild = (raid.guild ?? 0) + 0.5;
+      lines.push(`${h.name} svor at komme igen.`);
+    } else {
+      raid.nemeses = raid.nemeses.filter((n) => n.name !== h.name);
+      if (h.beaten) raid.guild = (raid.guild ?? 0) + 1;
+    }
     if (h.escaped) {
       const stolen = Object.values(h.loot).reduce((a, b) => a + b, 0);
       ctx.suspicion(S.escaped + (stolen ? S.thiefExtra : 0), `${h.name} fortæller på kroen om et rødt hjerte under din gård`);

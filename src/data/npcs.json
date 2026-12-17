@@ -285,5 +285,47 @@
       "6": "Han kan bestikkes",
       "10": "Han ser aldrig noget, og inspektioner finder intet"
     }
+  },
+  {
+    "id": "malthe",
+    "name": "Inkvisitor Broder Malthe",
+    "reputationPerDailyTalk": 0,
+    "schedule": {
+      "from": 9,
+      "to": 18
+    },
+    "service": null,
+    "lines": {
+      "first": [
+        "Broder Malthe. Jeg lugter svovl, landmand. Svovl og … svampe."
+      ],
+      "calm": [
+        "Gud ser alt. Jeg ser resten.",
+        "Hvor mange marker har De? Og hvor dybt går de?"
+      ],
+      "wary": [
+        "Deres kartofler er usædvanligt store. Hvad gøder De med?",
+        "Jeg har bedt Kaptajn Vagn om at tælle Deres høns."
+      ],
+      "suspicious": [
+        "Snart, landmand. Snart finder jeg det, De gemmer.",
+        "Jeg har hørt om et rødt hjerte. Ved De noget om et rødt hjerte?"
+      ]
+    },
+    "loves": [],
+    "likes": [
+      "honey",
+      "egg"
+    ],
+    "dislikes": [
+      "mushroom",
+      "sleepcap",
+      "elixir_1",
+      "elixir_2",
+      "elixir_3",
+      "gear",
+      "beet"
+    ],
+    "perks": {}
   }
 ]

@@ -6,6 +6,7 @@ import { Buyer, CROPS, ITEMS, RECIPE_ORDER, TRAPS } from './items';
 import { maybeScheduleRaid, newRaidState, partyDescription, RaidState, tickRaid } from './raids';
 import { farmMorning, freshFarm, FarmState, inSeason, season } from './farm';
 import { bridgeBuilderReached, currentGoal, GOALS, shadowLordReached } from './goals';
+import { HAPPENING_BY_ID, pickHappening } from './happenings';
 import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
 import { addFriendship, isDormant, Order, perk, runCharity, updateOrders } from './village';
@@ -70,6 +71,12 @@ export interface GameState {
   nextOrderId?: number;
   /** Natten (dag), hvor monstrene laver hemmelig velgørenhed kl. 03. */
   charityNight?: number | null;
+  /** Dagens hændelse, der venter på spillerens valg. */
+  happening?: { id: string } | null;
+  happeningsSeen?: Record<string, number>;
+  lastHappening?: string;
+  /** Inkvisitoren (år 2 og 3). */
+  inquisitor?: { present: boolean; calmDays: number; visits: number };
   /** Dagens vejr. Regn vander markerne. */
   weather?: 'sun' | 'rain';
   /** Varslet inspektion fra Kaptajn Vagn (dag, kl. 12). */
@@ -92,8 +99,10 @@ export type GameEvents = {
   log: { text: string };
   raidReport: { lines: string[] };
   notice: { title: string; text: string };
+  happening: { id: string; title: string; text: string; choices: Array<{ label: string; disabled: boolean }> };
   goal: { text: string; reward: number };
   gameOver: { day: number };
+  yearEnd: { year: number };
 };
 
 const freshPlot = (): Plot => ({ cropId: null, daysGrown: 0, watered: false });
@@ -265,6 +274,7 @@ export class Game {
     const hour = this.state.clock.minute / 60;
     if (hour === 6) this.dawn();
     runCharity(this);
+    this.inquisitorHearing();
     const insp = this.state.inspection;
     if (insp && insp.day === this.state.clock.day && hour === balance.inspection.hour) this.runInspection();
   }
@@ -292,7 +302,8 @@ export class Game {
       s.reputation * balance.suspicion.dailyDecayPerReputation +
       (perk(this, 'henrik', 10) ? 1 : 0) +
       (isDormant(this) ? balance.dormant.extraDecay : 0);
-    this.addSuspicion(-decay, isDormant(this) ? 'Stille nætter – kælderen er i dvale' : 'Hverdagen går sin gang (omdømme dæmper snak)');
+    const inqFactor = s.inquisitor?.present ? 0.5 : 1;
+    this.addSuspicion(-decay * inqFactor, isDormant(this) ? 'Stille nætter – kælderen er i dvale' : 'Hverdagen går sin gang (omdømme dæmper snak)');
 
     if (s.clock.day % balance.tax.everyDays === 0) this.collectTax();
     farmMorning(this);
@@ -300,6 +311,20 @@ export class Game {
       this.addSuspicion(balance.jail.dailySuspicion, `${p.name}s familie leder stadig efter ham`);
     }
     updateOrders(this, (item) => !CROPS[item] || inSeason(item, s.clock.day));
+    this.yearMorning();
+    // En hændelse, der ikke blev besvaret i går, afgøres med det sidste (forsigtige) valg.
+    if (s.happening) this.resolveHappening(-1);
+    const h = pickHappening(this);
+    if (h) {
+      s.happening = { id: h.id };
+      s.lastHappening = h.id;
+      this.events.emit('happening', {
+        id: h.id,
+        title: h.title,
+        text: h.text(this),
+        choices: h.choices(this).map((c) => ({ label: c.label, disabled: !!c.disabled })),
+      });
+    }
     if (s.clock.day % balance.festival.everyDays === 0) {
       this.events.emit('notice', {
         title: 'Høstfest i Solbakke!',
@@ -313,7 +338,7 @@ export class Game {
     maybeScheduleRaid(s.raid, s.clock.day, this.wealth(), s.suspicion.value, this.rng, perk(this, 'astrid', 10));
     if (!hadRaid && s.raid.pending && perk(this, 'astrid', 3)) {
       s.raid.pending.known = true;
-      this.events.emit('log', { text: `Kroejer Astrid sender bud: eventyrere er på vej (${partyDescription(s.raid.pending.party)})` });
+      this.events.emit('log', { text: `Kroejer Astrid sender bud: eventyrere er på vej (${partyDescription(s.raid.pending.party, s.raid.pending.named)})` });
     }
     this.events.emit('newDay', { day: s.clock.day });
   }
@@ -338,6 +363,79 @@ export class Game {
       s.gold = 0;
       this.addSuspicion(balance.tax.lateSuspicion, 'Landmanden kunne ikke betale sin skat – hvad bruger han pengene til?');
       this.events.emit('log', { text: `Skattedag: kun ${paid} af ${due} guld betalt` });
+    }
+  }
+
+  /** Vælg i dagens hændelse. index -1 = det sidste valg. Returnerer udfaldets tekst. */
+  resolveHappening(index: number): string {
+    const s = this.state;
+    if (!s.happening) return '';
+    const h = HAPPENING_BY_ID[s.happening.id];
+    s.happening = null;
+    if (!h) return '';
+    const choices = h.choices(this);
+    const c = index < 0 ? choices[choices.length - 1] : choices[index];
+    if (!c || c.disabled) return 'Det kunne du ikke.';
+    s.happeningsSeen = { ...(s.happeningsSeen ?? {}), [h.id]: (s.happeningsSeen?.[h.id] ?? 0) + 1 };
+    return c.run();
+  }
+
+  /** Hvilket år er vi i? (56 dage pr. år) */
+  year(): number {
+    return Math.floor((this.state.clock.day - 1) / (balance.seasons.daysPerSeason * 4)) + 1;
+  }
+
+  /** Årets gang: inkvisitoren kommer i år 2, går hvis byen falder til ro, og vender tilbage i år 3. */
+  private yearMorning(): void {
+    const s = this.state;
+    const day = s.clock.day;
+    const yearLen = balance.seasons.daysPerSeason * 4;
+    const y = this.year();
+    s.inquisitor ??= { present: false, calmDays: 0, visits: 0 };
+    const inq = s.inquisitor;
+    if ((day - 1) % yearLen === 0 && day > 1) {
+      this.events.emit('yearEnd', { year: y - 1 });
+      if (y === 2 || y === 3) {
+        inq.present = true;
+        inq.calmDays = 0;
+        inq.visits += 1;
+        if (y === 3) s.raid.alwaysPaladin = true;
+        this.events.emit('notice', {
+          title: y === 2 ? 'En fremmed i Solbakke' : 'Inkvisitoren vender tilbage',
+          text:
+            y === 2
+              ? 'En mand i grå kutte står på torvet. "Broder Malthe, inkvisitor. Jeg er her for at finde det onde, der lurer under jeres marker." Han kigger længe mod din gård.\n\n(Så længe han er her, falder mistanken langsommere, og hver uge holder han forhør. Holder du mistanken under 15 i en hel uge, rejser han.)'
+              : 'Broder Malthe er tilbage – og denne gang har han paladiner med. "Jeg glemmer aldrig en lugt af svovl."\n\n(Alle angreb har nu en paladin med.)',
+        });
+      }
+    }
+    if (!inq.present) return;
+    inq.calmDays = s.suspicion.value < 15 ? inq.calmDays + 1 : 0;
+    if (inq.calmDays >= 7 && y === 2) {
+      inq.present = false;
+      this.events.emit('notice', {
+        title: 'Inkvisitoren rejser',
+        text: '"Måske tog jeg fejl," mumler Broder Malthe og rider ud af byen. Men han kigger sig tilbage over skulderen.',
+      });
+    }
+  }
+
+  /** Inkvisitorens ugentlige forhør (onsdag kl. 14). */
+  private inquisitorHearing(): void {
+    const s = this.state;
+    if (!s.inquisitor?.present) return;
+    if (s.clock.day % 7 !== 3 || s.clock.minute !== 14 * 60) return;
+    const evidence = balance.inspection.evidence.filter((k) => (this.inv[k] ?? 0) > 0);
+    if (s.suspicion.value >= 30 || evidence.length) {
+      for (const k of evidence) this.inv[k] = 0;
+      this.addSuspicion(6, 'Broder Malthes forhør: "De sveder, landmand."');
+      this.events.emit('notice', {
+        title: 'Forhør',
+        text: `Broder Malthe stiller spørgsmål i en hel time.${evidence.length ? ' Han finder ' + evidence.map((k) => ITEMS[k].name.toLowerCase()).join(' og ') + ' og tager det med.' : ''} "Vi ses igen."`,
+      });
+    } else {
+      this.addSuspicion(-3, 'Broder Malthes forhør fandt intet');
+      this.events.emit('notice', { title: 'Forhør', text: '"Kartofler. Kun kartofler." Broder Malthe ser næsten skuffet ud.' });
     }
   }
 
@@ -543,6 +641,7 @@ export class Game {
     if (!n) return false;
     if (n.minSuspicion !== undefined && this.state.suspicion.value < n.minSuspicion) return false;
     if (npcId === 'ida' && this.state.flags?.[`idaAway${this.state.clock.day}`]) return false;
+    if (npcId === 'malthe' && !this.state.inquisitor?.present) return false;
     const h = this.state.clock.minute / 60;
     const { from, to } = n.schedule;
     return from < to ? h >= from && h < to : h >= from || h < to; // skema hen over midnat
@@ -576,7 +675,7 @@ export class Game {
       // Rygtet kommer dagen før eller samme dag.
       const p = s.raid.pending;
       const when = p.day === s.clock.day ? 'i nat' : 'i morgen nat';
-      line = pick(def.lines.rumor!).replace('{party}', capitalize(partyDescription(p.party))).replace('{when}', when);
+      line = pick(def.lines.rumor!).replace('{party}', capitalize(partyDescription(p.party, p.named))).replace('{when}', when);
       p.known = true;
     } else if (s.suspicion.value >= 50) line = pick(def.lines.suspicious);
     else if (s.suspicion.value >= 25) line = pick(def.lines.wary);

@@ -59,6 +59,7 @@ export class UIScene extends Phaser.Scene {
   private menuSel = 0;
   private dialogQueue: Array<[string, string]> = [];
   private overview!: Phaser.GameObjects.Container;
+  private pendingHappening: (() => void) | null = null;
   private ovCols: Phaser.GameObjects.Text[] = [];
   private gameOver!: Phaser.GameObjects.Container;
 
@@ -136,6 +137,12 @@ export class UIScene extends Phaser.Scene {
         this.time.delayedCall(80, () => s.dialog(next[0], next[1]));
         return;
       }
+      if (this.pendingHappening) {
+        const h = this.pendingHappening;
+        this.pendingHappening = null;
+        this.time.delayedCall(90, h);
+        return;
+      }
       // Vent et øjeblik, så samme tastetryk ikke starter en ny handling.
       this.time.delayedCall(50, () => (s.dialogOpen = false));
     };
@@ -161,6 +168,7 @@ export class UIScene extends Phaser.Scene {
       this.dialog.setVisible(true);
     });
     const ev = s.sim.events;
+    const g0 = () => s.sim;
     ev.on('suspicion', ({ amount, reason }) => {
       if (amount >= 0.5) this.toast(`+${amount.toFixed(1)} mistanke: ${reason}`, true);
     });
@@ -169,6 +177,21 @@ export class UIScene extends Phaser.Scene {
     ev.on('newDay', ({ day }) => this.toast(`Dag ${day} begynder · spillet er gemt`, false));
     ev.on('raidReport', ({ lines }) => s.dialog('Rapport fra kælderen', lines.join('\n')));
     ev.on('notice', ({ title, text }) => s.dialog(title, text));
+    ev.on('happening', ({ title, text, choices }) => {
+      const show = () =>
+        s.menu(
+          title,
+          choices.map((c, i) => ({
+            label: c.label,
+            disabled: c.disabled,
+            run: () => s.dialog(title, g0().resolveHappening(i) || '…'),
+          })),
+          text,
+        );
+      // Vent til en evt. dialog er lukket, så hændelsen ikke drukner.
+      if (this.dialog.visible || this.menuBox.visible) this.pendingHappening = show;
+      else show();
+    });
     ev.on('gameOver', () => this.showGameOver());
     ev.on('log', ({ text }) => {
       if (/^(Solgte|Lønningsdag)/.test(text)) sfx('coin');
@@ -551,7 +574,7 @@ export class UIScene extends Phaser.Scene {
     if (st.raid.active) this.raidWarn.setText('⚔ ANGREB! Eventyrere i kælderen').setVisible(true);
     else if (pend?.known) {
       const when = pend.day === st.clock.day ? 'I NAT kl. 23' : pend.day === st.clock.day + 1 ? 'i morgen nat' : `nat til dag ${pend.day + 1}`;
-      this.raidWarn.setText(`⚔ ${partyDescription(pend.party)} kommer ${when}`).setVisible(true);
+      this.raidWarn.setText(`⚔ ${partyDescription(pend.party, pend.named)} kommer ${when}`).setVisible(true);
     } else this.raidWarn.setVisible(false);
     this.raidWarn.setY(this.hudBg.y + this.hudBg.height + 6);
     const belowHud = this.raidWarn.visible ? this.raidWarn.y + this.raidWarn.height + 6 : this.hudBg.y + this.hudBg.height + 6;

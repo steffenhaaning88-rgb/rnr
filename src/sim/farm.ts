@@ -33,6 +33,12 @@ export interface FarmState {
   sprinkler: boolean;
   fishCaught: number;
   keyFound: boolean;
+  /** Drivhus: de første 4 marker gror i alle årstider og tåler hagl. */
+  greenhouse?: boolean;
+  /** Lade: kompost af afgrøderester hver morgen. */
+  barn?: boolean;
+  /** Skjult kælderindgang: ingen kan se dig gå ned. */
+  hiddenHatch?: boolean;
 }
 
 export const freshFarm = (): FarmState => ({ coop: false, hive: false, sprinkler: false, fishCaught: 0, keyFound: false });

@@ -164,7 +164,7 @@ export function shadowLordReached(s: GameState): boolean {
 
 /** Brobyggeren: elsket af byen, uden at nogen er kommet til skade. */
 export function bridgeBuilderReached(s: GameState): boolean {
-  const friends = Object.values(s.npcs).every((n) => n.friendship >= 8);
+  const friends = Object.entries(s.npcs).every(([id, n]) => id === 'malthe' || n.friendship >= 8);
   return s.reputation >= 90 && friends && stat(s, 'released') >= 3 && stat(s, 'captured') === 0;
 }
 

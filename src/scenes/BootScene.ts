@@ -19,7 +19,7 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet('props', 'assets/props.png', { frameWidth: TILE, frameHeight: 56 });
     sheet('player');
     sheet('henrik');
-    for (const k of ['astrid', 'freja', 'torben', 'warrior', 'thief', 'paladin', 'vagn', 'ida']) sheet(k);
+    for (const k of ['astrid', 'freja', 'torben', 'warrior', 'thief', 'paladin', 'vagn', 'ida', 'malthe']) sheet(k);
     sheet('uw_tiles');
     this.load.spritesheet('uw_blocks', 'assets/uw_blocks.png', { frameWidth: TILE, frameHeight: 44 });
     this.load.image('uw_heart', 'assets/uw_heart.png');
@@ -34,7 +34,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     // Gåanimationer: rækker = ned, op, venstre, højre; kolonner = stå, skridt A, skridt B.
-    for (const who of ['player', 'henrik', 'astrid', 'freja', 'torben', 'warrior', 'thief', 'paladin', 'vagn', 'ida']) {
+    for (const who of ['player', 'henrik', 'astrid', 'freja', 'torben', 'warrior', 'thief', 'paladin', 'vagn', 'ida', 'malthe']) {
       ['down', 'up', 'left', 'right'].forEach((dir, row) => {
         this.anims.create({
           key: `${who}-walk-${dir}`,

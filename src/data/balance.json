@@ -27,7 +27,8 @@
     "impBaseCost": 60,
     "impCostStep": 40,
     "maxImps": 6,
-    "moveHeartCost": 150
+    "moveHeartCost": 150,
+    "jailCost": 60
   },
   "raids": {
     "firstDay": 3,
@@ -159,5 +160,12 @@
   "fishing": {
     "minutes": 60,
     "keyAfter": 12
+  },
+  "jail": {
+    "ransomMin": 120,
+    "ransomMax": 220,
+    "ransomSuspicion": 5,
+    "releaseSuspicion": 1,
+    "dailySuspicion": 1
   }
 }

@@ -715,6 +715,18 @@ def bench():
 def trap(kind):
     img = new()
     d = ImageDraw.Draw(img)
+    if kind == "honey":
+        d.ellipse([3, 8, 29, 28], fill=hexc("#d9a02b", 220))
+        d.ellipse([7, 11, 20, 20], fill=hexc("#f2c44b", 230))
+        d.point([(10, 13), (11, 13)], fill=hexc("#fff0b0"))
+        return img
+    if kind == "pit":
+        d.rectangle([4, 6, 27, 27], fill=hexc("#5a3d22"), outline=hexc("#2b1d10"))
+        for x in (10, 16, 22):
+            d.line([(x, 6), (x, 27)], fill=hexc("#43301b"))
+        d.line([(4, 6), (27, 27)], fill=hexc("#2b1d10"))
+        d.rectangle([14, 14, 17, 17], fill=hexc("#8d9096"))
+        return img
     if kind == "spore":
         d.ellipse([8, 14, 24, 26], fill=hexc("#5a4a3a"), outline=hexc("#2b2018"))
         for x, y in [(11, 16), (16, 14), (21, 17), (14, 21), (19, 22)]:
@@ -755,7 +767,8 @@ def floor_shadow():
 UW_TILES = [("rock", rock()), ("floor", cave_floor()), ("fungus", fungus_floor()), ("heart", heart()),
             ("ladder", ladder()), ("water", water_vein()), ("bedrock", rock(45, "#2a2420", "#342c27", "#1c1815")),
             ("mark", mark()), ("crystal", crystal_vein()), ("bench", bench()), ("trap_spore", trap("spore")),
-            ("trap_vine", trap("vine")), ("face", wall_face()), ("shadow", floor_shadow())]
+            ("trap_vine", trap("vine")), ("face", wall_face()), ("shadow", floor_shadow()),
+            ("trap_honey", trap("honey")), ("trap_pit", trap("pit"))]
 sheet = Image.new("RGBA", (T * len(UW_TILES), T))
 for i, (_, im) in enumerate(UW_TILES):
     sheet.paste(im, (i * T, 0))
@@ -882,7 +895,56 @@ def golem(frame):
     return img
 
 
-for name, fn in [("imp", imp), ("myconid", myconid), ("golem", golem)]:
+def gargoyle(frame):
+    img = new()
+    d = ImageDraw.Draw(img)
+    stone, dark, light = hexc("#6b6762"), hexc("#45423e"), hexc("#8a8580")
+    flap = {0: 0, 1: -3, 2: 2}[frame]
+    d.ellipse([7, 27, 25, 31], fill=(0, 0, 0, 80))
+    d.polygon([(2, 10 + flap), (11, 16), (9, 26)], fill=dark)
+    d.polygon([(30, 10 + flap), (21, 16), (23, 26)], fill=dark)
+    d.rounded_rectangle([10, 14, 22, 28], radius=4, fill=stone)
+    d.rounded_rectangle([10, 4, 21, 16], radius=4, fill=light)
+    d.polygon([(10, 6), (8, 0), (13, 4)], fill=dark)
+    d.polygon([(21, 6), (23, 0), (18, 4)], fill=dark)
+    d.rectangle([12, 9, 14, 10], fill=hexc("#ff7a3c"))
+    d.rectangle([17, 9, 19, 10], fill=hexc("#ff7a3c"))
+    d.line([(13, 13), (18, 13)], fill=dark)
+    return img
+
+
+def hellhound(frame):
+    img = new()
+    d = ImageDraw.Draw(img)
+    body, dark, glow = hexc("#2b1f1c"), hexc("#1a1210"), hexc("#ff6a2a")
+    la, lb = {0: (0, 0), 1: (-2, 2), 2: (2, -2)}[frame]
+    d.ellipse([4, 27, 28, 31], fill=(0, 0, 0, 80))
+    for x, o in [(7, la), (11, lb), (19, la), (23, lb)]:
+        d.rectangle([x + o, 22, x + o + 2, 29], fill=dark)
+    d.rounded_rectangle([5, 14, 25, 24], radius=5, fill=body)
+    d.line([(6, 15), (24, 15)], fill=hexc("#4a2a20"))
+    d.polygon([(25, 16), (30, 11), (29, 18)], fill=body)  # hale
+    d.point([(30, 11)], fill=glow)
+    d.rounded_rectangle([1, 8, 13, 19], radius=4, fill=body)
+    d.polygon([(3, 9), (2, 3), (7, 8)], fill=dark)
+    d.polygon([(10, 9), (11, 3), (7, 8)], fill=dark)
+    d.rectangle([3, 12, 5, 13], fill=glow)
+    d.rectangle([8, 12, 10, 13], fill=glow)
+    d.line([(2, 17), (8, 17)], fill=glow)
+    return img
+
+
+def imp_armed(frame):
+    img = imp(frame)
+    d = ImageDraw.Draw(img)
+    bob = {0: 0, 1: -1, 2: 0}[frame]
+    d.line([(27, 26 + bob), (29, 6 + bob)], fill=hexc("#7a5230"), width=2)
+    d.polygon([(28, 2 + bob), (31, 8 + bob), (27, 8 + bob)], fill=hexc("#cfd2d6"))
+    return img
+
+
+for name, fn in [("imp", imp), ("myconid", myconid), ("golem", golem), ("gargoyle", gargoyle), ("hellhound", hellhound),
+                 ("imp_armed", imp_armed)]:
     sh = Image.new("RGBA", (T * 3, T))
     for f in range(3):
         sh.paste(fn(f), (f * T, 0))
@@ -904,6 +966,7 @@ def block(kind, mask, seed):
         "crystal": ("#221d1a", "#2b2521", "#191513", "#6e5e50", "#5e5044", "#3d332b", "#7a6a5a"),
         "bedrock": ("#141110", "#1a1614", "#0e0c0b", "#3f3630", "#352d28", "#221d1a", "#4f453d"),
         "water": ("#221d1a", "#2b2521", "#191513", "#6e5e50", "#5e5044", "#3d332b", "#7a6a5a"),
+        "vault": ("#1e1826", "#2a2236", "#15111c", "#4a3f5c", "#3d334d", "#2a2236", "#7a6a9a"),
     }[kind]
     top, top_hi, top_lo, face, face_mid, face_lo, rim = [hexc(c) for c in pal]
     img = Image.new("RGBA", (T, BH), (0, 0, 0, 0))
@@ -933,6 +996,11 @@ def block(kind, mask, seed):
             d.point((x + 2, y + 3), fill=hexc("#e8ffff"))
         for x in (6, 19):
             d.polygon([(x, BH - 3), (x + 3, T + 3), (x + 6, BH - 3)], fill=hexc("#4fb8c8"))
+    if kind == "vault":
+        for x in range(0, T, 8):  # murede sten i forsiden
+            d.line([(x, T), (x, BH - 1)], fill=hexc("#2a2236"))
+        d.rectangle([12, 10, 19, 17], outline=hexc("#6a5a8a"))
+        d.point([(15, 13), (16, 14)], fill=hexc("#c04a6a"))
     if kind == "water":
         d.ellipse([4, 5, 27, 26], fill=hexc("#1f3a4d"))
         d.ellipse([7, 8, 24, 23], fill=hexc("#2c5670"))
@@ -957,7 +1025,7 @@ def block(kind, mask, seed):
     return img
 
 
-KINDS = ["rock", "crystal", "bedrock", "water"]
+KINDS = ["rock", "crystal", "bedrock", "water", "vault"]
 bs = Image.new("RGBA", (T * 16, BH * len(KINDS)))
 for k, kind in enumerate(KINDS):
     for mask in range(16):
@@ -996,6 +1064,62 @@ def bench_tall():
     return img
 
 
+def vault_door():
+    img = Image.new("RGBA", (T, BH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, T - 1, T - 1], fill=hexc("#1e1826"))
+    d.rectangle([0, T, T - 1, BH - 1], fill=hexc("#4a3f5c"))
+    d.rounded_rectangle([5, 8, 26, BH - 1], radius=6, fill=hexc("#3a3a40"), outline=hexc("#15111c"))
+    for y in (16, 26, 36):
+        d.line([(6, y), (25, y)], fill=hexc("#55555e"))
+    d.polygon([(16, 22), (20, 26), (16, 31), (12, 26)], fill=hexc("#a3162f"))  # hjerteformet nøglehul
+    d.point([(16, 26)], fill=hexc("#1a1512"))
+    return img
+
+
+def chest():
+    img = Image.new("RGBA", (T, 40), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([3, 33, 29, 39], fill=(0, 0, 0, 90))
+    d.rectangle([4, 18, 27, 35], fill=hexc("#7a5230"), outline=hexc("#2b1d10"))
+    d.pieslice([4, 8, 27, 28], 180, 360, fill=hexc("#8a5a33"), outline=hexc("#2b1d10"))
+    for x in (8, 23):
+        d.line([(x, 12), (x, 35)], fill=hexc("#c9a24a"), width=2)
+    d.rectangle([14, 20, 17, 25], fill=hexc("#e8c66a"), outline=hexc("#6b5a2b"))
+    return img
+
+
+def statue():
+    img = Image.new("RGBA", (T, 52), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([3, 44, 29, 51], fill=(0, 0, 0, 90))
+    d.rectangle([6, 38, 25, 48], fill=hexc("#5c5853"), outline=hexc("#2b2826"))
+    d.polygon([(2, 16), (10, 22), (8, 34)], fill=hexc("#6b6762"))  # vinger
+    d.polygon([(29, 16), (21, 22), (23, 34)], fill=hexc("#6b6762"))
+    d.rounded_rectangle([9, 18, 22, 38], radius=4, fill=hexc("#7f7a74"), outline=hexc("#3a3632"))
+    d.rounded_rectangle([10, 6, 21, 19], radius=4, fill=hexc("#8a8580"), outline=hexc("#3a3632"))
+    d.polygon([(10, 8), (8, 1), (13, 6)], fill=hexc("#6b6762"))
+    d.polygon([(21, 8), (23, 1), (18, 6)], fill=hexc("#6b6762"))
+    d.point([(13, 12), (18, 12)], fill=hexc("#2b2826"))
+    return img
+
+
+def cage():
+    img = Image.new("RGBA", (T, BH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([2, BH - 7, 30, BH - 1], fill=(0, 0, 0, 90))
+    d.rectangle([3, BH - 6, 28, BH - 2], fill=hexc("#3a3a40"))
+    d.rectangle([3, 2, 28, 6], fill=hexc("#3a3a40"))
+    for x in range(4, 29, 5):
+        d.line([(x, 4), (x, BH - 4)], fill=hexc("#6b6b75"), width=2)
+    d.line([(16, 0), (16, 3)], fill=hexc("#6b6b75"))
+    return img
+
+
+vault_door().save(OUT / "uw_door.png")
+chest().save(OUT / "uw_chest.png")
+statue().save(OUT / "uw_statue.png")
+cage().save(OUT / "uw_cage.png")
 heart_tall().save(OUT / "uw_heart.png")
 bench_tall().save(OUT / "uw_bench.png")
 print("2,5D-blokke skrevet")
@@ -1272,6 +1396,7 @@ def outline_sheet(path, color=(26, 18, 14, 255)):
     out.save(path)
 
 
-for name in ["player", "henrik", "astrid", "freja", "torben", "warrior", "thief", "paladin", "vagn", "ida", "imp", "myconid", "golem"]:
+for name in ["player", "henrik", "astrid", "freja", "torben", "warrior", "thief", "paladin", "vagn", "ida", "imp", "myconid", "golem",
+             "gargoyle", "hellhound", "imp_armed"]:
     outline_sheet(OUT / f"{name}.png")
 print("Konturer tilføjet")

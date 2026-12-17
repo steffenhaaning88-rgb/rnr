@@ -200,7 +200,7 @@ export class UIScene extends Phaser.Scene {
     }
 
     // Hjælp (H)
-    const hb = this.add.rectangle(0, 0, 720, 420, 0x1d1612, 0.96).setOrigin(0).setStrokeStyle(3, 0xc9a87a);
+    const hb = this.add.rectangle(0, 0, 760, 450, 0x1d1612, 0.96).setOrigin(0).setStrokeStyle(3, 0xc9a87a);
     const ht = this.add.text(
       24,
       18,
@@ -210,15 +210,15 @@ export class UIScene extends Phaser.Scene {
         'OVERALT   WASD/pile: gå · E/mellemrum: handling · Tab: hvorfor mistanke?',
         '          P: pause · 1/2/3: tidshastighed · N: lyd til/fra',
         '',
-        'GÅRDEN    E på marker: plant → vand → (gød med kompost) → høst · Q: skift frø',
-        '          Salgsboden på torvet: kartofler, græskar, svampe',
-        '          Rådhuset: køb mere jord · Freja (apotek): eliksirer, søvnsvampe',
-        '          Torben (smedje): krystaller, heltevåben · Astrid (kro): rygter om angreb',
-        '          F ved Henrik: giv et græskar · F ved Astrid: køb et falsk rygte · F ved Ida: slik',
+        'GÅRDEN    E på marker: plant → vand → (gød) → høst · Q: skift frø (efter årstid)',
+        '          Rådhuset: jord, donation, hønsehus, bistade · Opslagstavlen: bestillinger',
+        '          Dammen: fisk · Den gamle mølle: falske spor · Torben: våben og vanding',
+        '          E ved en person: snak, gaver (de har hver deres smag), særlige muligheder',
         '          Pas på: Lille Ida (dag) og Kaptajn Vagn (nat, ved mistanke 25+) ser dig ved lemmen',
         '',
-        'KÆLDEREN  G: grav · K: svampekammer · B: destillerkolbe · T: spore-mine',
-        '          V: slyngplante · X: fjern · M: fugt · E ved hjertet: ny imp',
+        'KÆLDEREN  G: grav · K: svampekammer · B: destillerkolbe · J: fangecelle · M: fugt',
+        '          Fælder: T spore-mine · V slyngplante · U honninggulv · F faldlem · X: fjern',
+        '          E ved hjertet: imps, dvale, velgørenhed, flyt hjertet',
         '          E ved et monster: ros det (bedre humør = hurtigere arbejde, bedre eliksirer)',
         '          Uden værktøj: klik et monster op og klik det ned et andet sted (den onde hånd)',
         '',

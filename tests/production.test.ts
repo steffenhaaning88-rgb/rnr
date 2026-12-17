@@ -25,6 +25,8 @@ describe('produktion', () => {
     g.cycleRecipe(cell);
     expect(benchAt(g.state.underworld, cell)!.recipe).toBe('compost');
     g.cycleRecipe(cell);
+    expect(benchAt(g.state.underworld, cell)!.recipe).toBe('impweapon');
+    g.cycleRecipe(cell);
     expect(benchAt(g.state.underworld, cell)!.recipe).toBeNull();
   });
 

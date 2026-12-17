@@ -2,7 +2,10 @@
   {
     "id": "elixir",
     "name": "Dybdesøvns-eliksir",
-    "inputs": { "sleepcap": 2, "crystal": 1 },
+    "inputs": {
+      "sleepcap": 2,
+      "crystal": 1
+    },
     "minutes": 300,
     "output": "elixir",
     "count": 1,
@@ -11,10 +14,24 @@
   {
     "id": "compost",
     "name": "Svampekompost",
-    "inputs": { "mushroom": 3 },
+    "inputs": {
+      "mushroom": 3
+    },
     "minutes": 90,
     "output": "compost",
     "count": 2,
+    "quality": false
+  },
+  {
+    "id": "impweapon",
+    "name": "Imp-våben",
+    "inputs": {
+      "gear": 1,
+      "pepper": 1
+    },
+    "minutes": 120,
+    "output": "impweapon",
+    "count": 1,
     "quality": false
   }
 ]

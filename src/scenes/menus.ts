@@ -238,3 +238,29 @@ export function heartMenu(s: Session, startMove: () => void): void {
   ];
   s.menu('Dungeon-hjertet', options, 'Hjertet banker roligt. Hvad skal der ske?');
 }
+
+/** Fangecellen: løsepenge eller løsladelse. */
+export function jailMenu(s: Session, cell: number): void {
+  const g = s.sim;
+  const p = g.prisonerAt(cell);
+  if (!p) {
+    s.toast('Cellen er tom. Overmandede helte havner her i stedet for at "forsvinde".');
+    return;
+  }
+  const J = balance.jail;
+  s.menu(
+    `Fangen ${p.name}`,
+    [
+      {
+        label: `Kræv løsepenge (${J.ransomMin}–${J.ransomMax} guld, mistanke +${J.ransomSuspicion})`,
+        run: () => ok(s, g.ransom(cell)),
+      },
+      {
+        label: `Sæt ham ud i skoven med bind for øjnene (mistanke +${J.releaseSuspicion})`,
+        run: () => ok(s, g.releasePrisoner(cell), () => s.toast(`${p.name} vågner i skoven og tror, det hele var en drøm`)),
+      },
+      { label: 'Lad ham sidde lidt endnu (mistanke +1 hver dag)' },
+    ],
+    `Fanget dag ${p.sinceDay}. "Lad mig gå! Min familie er rig!" – siger de alle sammen.`,
+  );
+}

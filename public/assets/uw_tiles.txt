@@ -12,3 +12,5 @@
 11 trap_vine
 12 face
 13 shadow
+14 trap_honey
+15 trap_pit

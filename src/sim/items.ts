@@ -38,13 +38,16 @@ export interface RecipeDef {
 }
 
 export interface TrapDef {
-  id: 'spore' | 'vine';
+  id: 'spore' | 'vine' | 'honey' | 'pit';
   name: string;
   cost: Record<string, number>;
   sleepMinutes?: number;
   radius?: number;
   rootMinutes?: number;
   damagePerMinute?: number;
+  slowMinutes?: number;
+  stuckMinutes?: number;
+  damage?: number;
 }
 
 const byId = <T extends { id: string }>(list: T[]) => Object.fromEntries(list.map((x) => [x.id, x])) as Record<string, T>;

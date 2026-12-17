@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import balance from '../data/balance.json';
 import { sfx } from '../audio';
-import { heartMenu } from './menus';
+import { heartMenu, jailMenu } from './menus';
 import { RECIPES, TRAPS } from '../sim/items';
 import {
   benchAt, cellAt, Cell, fungusStats, heartCell, Hero, humidity, idx, isWalkable, Monster, MONSTERS, toggleFungus,
@@ -15,20 +15,23 @@ const LADDER = { tx: 3, ty: 2 };
 // uw_tiles.txt: 0 rock, 1 floor, 2 fungus, 3 heart, 4 ladder, 5 water, 6 bedrock, 7 mark, 8 crystal, 9 bench,
 // 10 trap_spore, 11 trap_vine
 // Den flade bund under hver celle. Klipper, hjertet og kolber tegnes ovenpå som høje sprites (2,5D).
-const FRAME: Record<Cell, number> = { '#': 1, '.': 1, f: 2, H: 1, L: 4, '~': 1, B: 1, c: 1, k: 1 };
+const FRAME: Record<Cell, number> = { '#': 1, '.': 1, f: 2, H: 1, L: 4, '~': 1, B: 1, c: 1, k: 1, V: 1, 'Ø': 1, X: 1, g: 1, j: 1 };
 /** Klippetyper med højde: rækken i uw_blocks.png. */
-const BLOCK_ROW: Partial<Record<Cell, number>> = { '#': 0, c: 1, B: 2, '~': 3 };
+const BLOCK_ROW: Partial<Record<Cell, number>> = { '#': 0, c: 1, B: 2, '~': 3, V: 4 };
+/** Høje genstande, der står på en celle. */
+const OBJECT_TEX: Partial<Record<Cell, string>> = { 'Ø': 'uw_door', X: 'uw_chest', g: 'uw_statue', j: 'uw_cage' };
 const LIFT = 12; // så mange pixels hæver klippernes top sig over gulvet
-const isSolid = (c: string | undefined) => c === undefined || c === '#' || c === 'c' || c === 'B' || c === '~';
+const isSolid = (c: string | undefined) => c === undefined || c === '#' || c === 'c' || c === 'B' || c === '~' || c === 'V' || c === 'Ø';
 const CELL_NAME: Record<Cell, string> = {
   '#': 'Klippe', '.': 'Gulv', f: 'Svampegulv', H: 'Dungeon-hjertet', L: 'Stigen', '~': 'Vandåre', B: 'Grundfjeld',
-  c: 'Krystalåre', k: 'Destillerkolbe',
+  c: 'Krystalåre', k: 'Destillerkolbe', V: 'Hvælvingsmur', 'Ø': 'Låst dør', X: 'Skattekiste', g: 'Sovende statue', j: 'Fangecelle',
 };
 
-type Tool = 'none' | 'dig' | 'fungus' | 'bench' | 'spore' | 'vine' | 'remove' | 'heart';
+type Tool = 'none' | 'dig' | 'fungus' | 'bench' | 'spore' | 'vine' | 'honey' | 'pit' | 'jail' | 'remove' | 'heart';
 const TOOL_NAME: Record<Tool, string> = {
   none: 'Intet', dig: 'Grav', fungus: 'Svampekammer', bench: `Destillerkolbe (${balance.underworld.benchCost} guld)`,
-  spore: 'Spore-mine (2 svampe)', vine: 'Slyngplante (15 guld)', remove: 'Fjern kolbe/fælde (halv pris retur)',
+  spore: 'Spore-mine (2 svampe)', vine: 'Slyngplante (15 guld)', honey: 'Honninggulv (1 honning)', pit: 'Faldlem (40 guld)',
+  jail: `Fangecelle (${balance.underworld.jailCost} guld)`, remove: 'Fjern kolbe/fælde/celle (halv pris retur)',
   heart: 'Flyt hjertet: klik på et gulvfelt',
 };
 const TASK_ICON: Record<string, string> = { fight: '⚔', bind: '~', craft: '⚗' };
@@ -42,7 +45,11 @@ interface Actor {
   bar: Phaser.GameObjects.Graphics;
 }
 
-type Near = { kind: 'ladder' | 'heart' | 'bench' | 'monster' | null; cell: number; uid?: number };
+type Near = {
+  kind: 'ladder' | 'heart' | 'bench' | 'monster' | 'door' | 'chest' | 'jail' | 'statue' | null;
+  cell: number;
+  uid?: number;
+};
 
 /** Underverdenen bag lemmen: grav, indret rum, byg, læg fælder og se monstrene arbejde og kæmpe. */
 export class UnderworldScene extends Phaser.Scene {
@@ -54,6 +61,8 @@ export class UnderworldScene extends Phaser.Scene {
   private blocks: Phaser.GameObjects.Image[] = [];
   private heartSprite!: Phaser.GameObjects.Image;
   private benchSprites = new Map<number, Phaser.GameObjects.Image>();
+  private objects = new Map<number, Phaser.GameObjects.Image>();
+  private prisonerSprites = new Map<number, Phaser.GameObjects.Sprite>();
   private shadows: Phaser.GameObjects.Image[] = [];
   private benchLabels = new Map<number, Phaser.GameObjects.Text>();
   private lastCells = '';
@@ -119,6 +128,9 @@ export class UnderworldScene extends Phaser.Scene {
     on('B', toggle('bench'));
     on('T', toggle('spore'));
     on('V', toggle('vine'));
+    on('U', toggle('honey'));
+    on('F', toggle('pit'));
+    on('J', toggle('jail'));
     on('X', toggle('remove'));
     on('ESC', () => this.setTool('none'));
     on('M', () => {
@@ -132,7 +144,7 @@ export class UnderworldScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (p.isDown && !this.session.onTouchUi(p.x, p.y)) this.paint(p, false);
     });
-    const TOOLS: Tool[] = ['none', 'dig', 'fungus', 'bench', 'spore', 'vine', 'remove'];
+    const TOOLS: Tool[] = ['none', 'dig', 'fungus', 'bench', 'spore', 'vine', 'honey', 'pit', 'jail', 'remove'];
     this.session.events.on('vkey', (k: string) => {
       if (!this.scene.isActive() || this.session.dialogOpen) return;
       if (k === 'E') this.wantInteract = true;
@@ -257,8 +269,17 @@ export class UnderworldScene extends Phaser.Scene {
           else g.cycleRecipe(i);
         }
         return;
+      case 'jail':
+        if (!first) return;
+        {
+          const err = g.buildJail(i);
+          if (err) this.session.toast(err);
+        }
+        return;
       case 'spore':
-      case 'vine': {
+      case 'vine':
+      case 'honey':
+      case 'pit': {
         if (!first || trapAt(uw, i)) return;
         const err = g.placeTrap(i, this.tool);
         if (err) this.session.toast(err);
@@ -285,7 +306,7 @@ export class UnderworldScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const s = this.session;
     const dt = dtMs / 1000;
-    s.help = `G grav · K svamp · B kolbe · T/V fælder · X fjern · M fugt · H hjælp   ·   Værktøj: ${this.tool === 'none' ? 'Den onde hånd (klik på et monster)' : TOOL_NAME[this.tool]}`;
+    s.help = `G grav · K svamp · B kolbe · J celle · T/V/U/F fælder · X fjern · M fugt · H hjælp   ·   ${this.tool === 'none' ? 'Den onde hånd' : TOOL_NAME[this.tool]}`;
 
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(
@@ -350,6 +371,10 @@ export class UnderworldScene extends Phaser.Scene {
       if (cell === 'L') return { kind: 'ladder', cell: i };
       if (cell === 'H') return { kind: 'heart', cell: i };
       if (cell === 'k') return { kind: 'bench', cell: i };
+      if (cell === 'Ø') return { kind: 'door', cell: i };
+      if (cell === 'X') return { kind: 'chest', cell: i };
+      if (cell === 'j') return { kind: 'jail', cell: i };
+      if (cell === 'g') return { kind: 'statue', cell: i };
     }
     return { kind: null, cell: -1 };
   }
@@ -371,6 +396,17 @@ export class UnderworldScene extends Phaser.Scene {
     } else if (near.kind === 'bench') {
       const err = g.cycleRecipe(near.cell);
       if (err) this.session.toast(err);
+    } else if (near.kind === 'door') {
+      const err = g.openVault(near.cell);
+      if (err) this.session.dialog('Den låste dør', err);
+      else sfx('door');
+    } else if (near.kind === 'chest') {
+      g.openChest(near.cell);
+      sfx('coin');
+    } else if (near.kind === 'statue') {
+      this.session.toast('En stenstatue med vinger. Den virker … søvnig. Hvælvingens dør er låst.');
+    } else if (near.kind === 'jail') {
+      jailMenu(this.session, near.cell);
     } else if (near.kind === 'monster' && near.uid !== undefined) {
       const err = g.praise(near.uid);
       if (err) this.session.toast(err);
@@ -390,6 +426,13 @@ export class UnderworldScene extends Phaser.Scene {
       if (near.kind === 'ladder') s.hint = 'E: Gå op ad stigen';
       else if (near.kind === 'heart') s.hint = 'E: Dungeon-hjertet (imps, dvale, velgørenhed, flyt)';
       else if (near.kind === 'bench') s.hint = `E: Skift opskrift (nu: ${this.recipeName(near.cell)})`;
+      else if (near.kind === 'door') s.hint = (s.sim.inv.key ?? 0) > 0 ? 'E: Lås døren op med den gamle nøgle' : 'En låst dør med et hjerteformet nøglehul';
+      else if (near.kind === 'chest') s.hint = 'E: Åbn skattekisten';
+      else if (near.kind === 'statue') s.hint = 'En sovende stenstatue';
+      else if (near.kind === 'jail') {
+        const p = s.sim.prisonerAt(near.cell);
+        s.hint = p ? `E: Fangen ${p.name} (løsepenge eller løsladelse)` : 'En tom fangecelle';
+      }
       else if (near.kind === 'monster') {
         const m = this.uw.monsters.find((x) => x.uid === near.uid);
         if (m) s.hint = `E: Ros ${m.name} (${MONSTERS[m.kind].name}) · humør ${m.mood}`;
@@ -452,6 +495,15 @@ export class UnderworldScene extends Phaser.Scene {
           this.blocks[i].setVisible(true).setFrame(row * 16 + mask);
         } else this.blocks[i].setVisible(false);
         this.shadows[i].setVisible(!isSolid(c) && isSolid(n));
+        const tex = OBJECT_TEX[c];
+        const obj = this.objects.get(i);
+        if (tex && (!obj || obj.texture.key !== tex)) {
+          obj?.destroy();
+          this.objects.set(i, this.add.image(cx(x), y * TILE + TILE, tex).setOrigin(0.5, 1).setDepth(y * TILE + TILE));
+        } else if (!tex && obj) {
+          obj.destroy();
+          this.objects.delete(i);
+        }
       }
     }
     const marked = new Set(uw.marks);
@@ -459,12 +511,28 @@ export class UnderworldScene extends Phaser.Scene {
     for (let i = 0; i < uw.cells.length; i++) {
       this.marks[i].setVisible(marked.has(i));
       const t = traps.get(i);
-      if (t) this.trapImgs[i].setVisible(true).setFrame(t === 'spore' ? 10 : 11);
+      if (t) this.trapImgs[i].setVisible(true).setFrame({ spore: 10, vine: 11, honey: 14, pit: 15 }[t]);
       else this.trapImgs[i].setVisible(false);
       const g = uw.mushrooms[i];
       if (g === undefined) this.shrooms[i].setVisible(false);
       else this.shrooms[i].setVisible(true).setFrame(g >= 1 ? (uw.mutant[i] ? 4 : 3) : g >= 0.6 ? 2 : g >= 0.25 ? 1 : 0);
     }
+    // Fanger i cellerne
+    const held = new Set<number>();
+    for (const p of uw.prisoners ?? []) {
+      held.add(p.cell);
+      if (!this.prisonerSprites.has(p.cell)) {
+        const q = xy(p.cell);
+        this.prisonerSprites.set(p.cell, this.add.sprite(cx(q.x), cy(q.y), p.kind, 0).setOrigin(0.5, 1).setDepth(q.y * TILE + TILE - 0.5));
+      }
+    }
+    for (const [cell, sp] of this.prisonerSprites) {
+      if (!held.has(cell)) {
+        sp.destroy();
+        this.prisonerSprites.delete(cell);
+      }
+    }
+
     // Kolberne som høje sprites, og små skilte over dem
     const seen = new Set<number>();
     for (const b of uw.benches) {
@@ -581,8 +649,13 @@ export class UnderworldScene extends Phaser.Scene {
       seenM.add(m.uid);
       let a = this.monsters.get(m.uid);
       const pos = this.targetPos(m.cell, m.path, m.step);
+      const tex = m.kind === 'imp' && m.weapon ? 'imp_armed' : m.kind;
+      if (a && a.sprite.texture.key !== tex) {
+        this.destroyActor(this.monsters, m.uid, a);
+        a = undefined;
+      }
       if (!a) {
-        a = this.makeActor(m.kind, pos.x, pos.y);
+        a = this.makeActor(tex, pos.x, pos.y);
         this.monsters.set(m.uid, a);
       }
       this.drawMonster(m, a, pos, dt, raid);
@@ -621,7 +694,7 @@ export class UnderworldScene extends Phaser.Scene {
       sp.setFrame(0).setAngle(90).setAlpha(0.7);
     } else {
       sp.setAngle(0).setAlpha(1);
-      if (moving && !this.session.paused) sp.anims.play(`${m.kind}-walk`, true);
+      if (moving && !this.session.paused) sp.anims.play(`${sp.texture.key}-walk`, true);
       else {
         sp.anims.stop();
         sp.setFrame(0);

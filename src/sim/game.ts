@@ -10,7 +10,7 @@ import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
 import { addFriendship, isDormant, Order, perk, runCharity, updateOrders } from './village';
 import {
-  benchAt, bfs, buildBench, heartCell, isWalkable, ladderCell, migrateUnderworld, neighbors, setCell, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
+  benchAt, bfs, buildBench, buildJail, heartCell, Prisoner, isWalkable, ladderCell, migrateUnderworld, neighbors, setCell, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
   UnderworldState, UwContext,
 } from './underworld';
 
@@ -296,6 +296,9 @@ export class Game {
 
     if (s.clock.day % balance.tax.everyDays === 0) this.collectTax();
     farmMorning(this);
+    for (const p of s.underworld.prisoners ?? []) {
+      this.addSuspicion(balance.jail.dailySuspicion, `${p.name}s familie leder stadig efter ham`);
+    }
     updateOrders(this, (item) => !CROPS[item] || inSeason(item, s.clock.day));
     if (s.clock.day % balance.festival.everyDays === 0) {
       this.events.emit('notice', {
@@ -661,7 +664,7 @@ export class Game {
     return null;
   }
 
-  placeTrap(cell: number, type: 'spore' | 'vine'): string | null {
+  placeTrap(cell: number, type: 'spore' | 'vine' | 'honey' | 'pit'): string | null {
     const cost = TRAPS[type].cost;
     for (const [k, n] of Object.entries(cost)) {
       const have = k === 'gold' ? this.state.gold : (this.inv[k] ?? 0);
@@ -686,6 +689,79 @@ export class Game {
       else this.inv[k] = (this.inv[k] ?? 0) + back;
     }
     return true;
+  }
+
+  /** Byg en fangecelle i kælderen. */
+  buildJail(cell: number): string | null {
+    const err = buildJail(this.state.underworld, cell, this.state.gold);
+    if (!err) this.state.gold -= balance.underworld.jailCost;
+    return err;
+  }
+
+  prisonerAt(cell: number): Prisoner | undefined {
+    return (this.state.underworld.prisoners ?? []).find((p) => p.cell === cell);
+  }
+
+  /** Løsepenge: fangen sendes hjem, familien betaler – men byen hører om det. */
+  ransom(cell: number): string | null {
+    const p = this.prisonerAt(cell);
+    if (!p) return 'Cellen er tom';
+    const J = balance.jail;
+    if (this.phase === 'night') return 'Løsepenge forhandles ikke om natten';
+    const amount = Math.round(J.ransomMin + this.rng.next() * (J.ransomMax - J.ransomMin));
+    this.state.gold += amount;
+    this.state.stats.earned += amount;
+    this.state.underworld.prisoners = (this.state.underworld.prisoners ?? []).filter((x) => x !== p);
+    this.addSuspicion(J.ransomSuspicion, `${p.name}s familie betalte løsepenge – og nu taler hele egnen om det`);
+    this.events.emit('log', { text: `Løsepenge for ${p.name}: ${amount} guld` });
+    return null;
+  }
+
+  /** Sæt fangen ud i skoven med bind for øjnene. */
+  releasePrisoner(cell: number): string | null {
+    const p = this.prisonerAt(cell);
+    if (!p) return 'Cellen er tom';
+    this.state.underworld.prisoners = (this.state.underworld.prisoners ?? []).filter((x) => x !== p);
+    this.addSuspicion(balance.jail.releaseSuspicion, `En forvirret ${p.kind === 'thief' ? 'tyv' : 'eventyrer'} blev fundet i skoven`);
+    this.state.stats.released = (this.state.stats.released ?? 0) + 1;
+    return null;
+  }
+
+  /** Lås hvælvingen op med den gamle nøgle. Statuen indenfor vågner. */
+  openVault(cell: number): string | null {
+    const uw = this.state.underworld;
+    if (uw.cells[cell] !== 'Ø') return null;
+    if ((this.inv.key ?? 0) < 1) return 'Døren er låst. Nøglehullet er formet som et hjerte. Måske ligger nøglen et sted på gården?';
+    setCell(uw, cell, '.');
+    uw.vaultOpened = true;
+    const statue = uw.cells.indexOf('g');
+    if (statue >= 0) {
+      setCell(uw, statue, '.');
+      const m = spawn(uw, 'gargoyle', this.rng);
+      m.cell = statue;
+      m.from = statue;
+    }
+    this.events.emit('notice', {
+      title: 'Slægtens Løndom',
+      text:
+        'Nøglen drejer med et suk. Bag døren ligger din slægts gamle hvælving – og en stenstatue, der langsomt ' +
+        'åbner øjnene. "Endelig," knurrer gargoylen. "Jeg har ventet i hundrede år. Hvem skal jeg æde?"',
+    });
+    return null;
+  }
+
+  openChest(cell: number): string | null {
+    const uw = this.state.underworld;
+    if (uw.cells[cell] !== 'X') return null;
+    setCell(uw, cell, '.');
+    this.inv.moonseed = (this.inv.moonseed ?? 0) + 3;
+    this.inv.crystal = (this.inv.crystal ?? 0) + 6;
+    this.state.gold += 150;
+    this.events.emit('notice', {
+      title: 'Grandonkels skattekiste',
+      text: '150 gamle guldmønter, 6 krystaller og en lille pose med 3 ældgamle frø, der lyser svagt. Månerødder – de gror i alle årstider.',
+    });
+    return null;
   }
 
   /** Flyt dungeon-hjertet til et andet gulvfelt (længere inde = længere vej for heltene). */

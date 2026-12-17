@@ -23,7 +23,8 @@
       "Gnav",
       "Kvæk",
       "Tudse"
-    ]
+    ],
+    "weaponDamage": 2.5
   },
   {
     "id": "myconid",
@@ -90,6 +91,54 @@
       "Klippe-Knud",
       "Granit-Gerda",
       "Basalt-Bent"
+    ]
+  },
+  {
+    "id": "gargoyle",
+    "name": "Gargoyle",
+    "minutesPerCell": 3,
+    "jobs": [
+      "guard"
+    ],
+    "diet": "mushroom",
+    "hungerPerHour": 1,
+    "eatAt": 60,
+    "wage": 5,
+    "hp": 90,
+    "damagePerMinute": 1.4,
+    "fightsBelowMood": 5,
+    "guano": 2,
+    "names": [
+      "Graabrand",
+      "Skorstens-Søren",
+      "Ur-Gnisten"
+    ]
+  },
+  {
+    "id": "hellhound",
+    "name": "Helvedeshund",
+    "minutesPerCell": 1,
+    "jobs": [
+      "guard"
+    ],
+    "diet": "egg",
+    "hungerPerHour": 2,
+    "eatAt": 55,
+    "wage": 4,
+    "hp": 65,
+    "damagePerMinute": 0.9,
+    "thiefBonus": 2,
+    "fightsBelowMood": 5,
+    "attractedBy": {
+      "dugCells": 50,
+      "stock": {
+        "egg": 4
+      }
+    },
+    "names": [
+      "Kul",
+      "Sod",
+      "Glød"
     ]
   }
 ]

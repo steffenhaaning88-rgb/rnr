@@ -3,7 +3,7 @@ import balance from '../data/balance.json';
 import { ITEMS, TRAPS } from './items';
 import { Rng } from './rng';
 import {
-  activeHeroes, bfs, dist, Hero, stepCost, HERO_ARMOR, HERO_SLEEP, heartCell, ladderCell, pathTo, removeTrap, standNextTo, trapAt,
+  activeHeroes, bfs, dist, freeJail, Hero, stepCost, HERO_ARMOR, HERO_SLEEP, heartCell, ladderCell, pathTo, removeTrap, standNextTo, trapAt,
   UnderworldState, UwContext,
 } from './underworld';
 
@@ -131,7 +131,8 @@ function heroAct(uw: UnderworldState, h: Hero, ctx: UwContext): void {
 
   // Bevægelse
   if (h.path.length) {
-    h.step += 1 / (def.minutesPerCell * stepCost(h.cell, h.path[0]));
+    if ((h.slowed ?? 0) > 0) h.slowed! -= 1;
+    h.step += ((h.slowed ?? 0) > 0 ? 0.33 : 1) / (def.minutesPerCell * stepCost(h.cell, h.path[0]));
     if (h.step < 1) return;
     const next = h.path.shift()!;
     if (uw.monsters.some((m) => !m.ko && m.cell === next)) {
@@ -199,6 +200,18 @@ function stepOnTrap(uw: UnderworldState, h: Hero, ctx: UwContext): void {
     return;
   }
   removeTrap(uw, h.cell);
+  if (t.type === 'honey') {
+    h.slowed = TRAPS.honey.slowMinutes ?? 120;
+    ctx.log(`${h.name} sidder fast i honning til anklerne`);
+    return;
+  }
+  if (t.type === 'pit') {
+    h.rooted = TRAPS.pit.stuckMinutes ?? 180;
+    h.hp -= TRAPS.pit.damage ?? 15;
+    h.path = [];
+    ctx.log(`${h.name} falder ned i en faldlem!`);
+    return;
+  }
   if (t.type === 'spore') {
     const victims = activeHeroes(uw).filter((o) => dist(o.cell, h.cell) <= (TRAPS.spore.radius ?? 0));
     for (const v of victims) {
@@ -240,9 +253,15 @@ export function resolveRaid(raid: RaidState, uw: UnderworldState, ctx: UwContext
       inv.gear = (inv.gear ?? 0) + 1;
       for (const [k, n] of Object.entries(h.loot)) inv[k] = (inv[k] ?? 0) + n;
       ctx.changeGold(h.goldTaken);
-      ctx.suspicion(S.captured, `${h.name} er forsvundet sporløst`);
-      ctx.stat('captured');
-      lines.push(`${who} blev overmandet. Hans våben ligger nu på dit lager – smeden Torben spørger ikke.`);
+      const jail = freeJail(uw);
+      if (jail !== null) {
+        (uw.prisoners ??= []).push({ uid: h.uid, name: h.name, kind: h.kind, cell: jail, sinceDay: day });
+        lines.push(`${who} blev overmandet og sidder nu i fangecellen. Hans våben ligger på dit lager.`);
+      } else {
+        ctx.suspicion(S.captured, `${h.name} er forsvundet sporløst`);
+        ctx.stat('captured');
+        lines.push(`${who} blev overmandet. Hans våben ligger nu på dit lager – smeden Torben spørger ikke.`);
+      }
     } else {
       // Sovende eller bundet: Catch & Release – han vågner i skoven og tror, han er faret vild.
       for (const [k, n] of Object.entries(h.loot)) inv[k] = (inv[k] ?? 0) + n;

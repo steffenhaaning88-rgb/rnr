@@ -50,7 +50,7 @@ describe('angreb', () => {
     const g = withRaid(['thief']);
     g.state.inventory.elixir_2 = 3;
     // Imps er for sure til at kæmpe.
-    for (const m of g.state.underworld.monsters) m.mood = 10;
+    for (const m of g.state.underworld.monsters) m.ko = true;
     g.advance(17 * 60);
     g.advanceToNextMorning();
     expect(g.state.inventory.elixir_2).toBeLessThan(3);

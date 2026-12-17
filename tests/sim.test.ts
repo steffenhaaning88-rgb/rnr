@@ -122,7 +122,7 @@ describe('NPC og søvn', () => {
     old.plots = old.plots.slice(0, 6);
     delete (old as Partial<GameState>).npcs;
     const g = Game.load(JSON.stringify(old));
-    expect(g.state.plots.length).toBe(20);
+    expect(g.state.plots.length).toBe(36);
     expect(g.state.npcs.henrik.talks).toBe(0);
   });
 });

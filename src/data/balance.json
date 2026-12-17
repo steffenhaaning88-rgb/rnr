@@ -1,7 +1,7 @@
 {
   "startGold": 60,
   "startReputation": 20,
-  "plotCount": 20,
+  "plotCount": 36,
   "suspicion": {
     "thresholds": [
       25,
@@ -26,7 +26,8 @@
     "unpaidMoodLoss": 15,
     "impBaseCost": 60,
     "impCostStep": 40,
-    "maxImps": 6
+    "maxImps": 6,
+    "moveHeartCost": 150
   },
   "raids": {
     "firstDay": 3,
@@ -74,7 +75,10 @@
     "plotsPerPurchase": 4,
     "prices": [
       150,
-      300
+      300,
+      450,
+      600,
+      800
     ],
     "openFrom": 9,
     "openTo": 16
@@ -95,5 +99,65 @@
     "reputation": 8,
     "suspicion": -10,
     "pumpkinBonus": 4
+  },
+  "seasons": {
+    "daysPerSeason": 7,
+    "names": [
+      "Forår",
+      "Sommer",
+      "Efterår",
+      "Vinter"
+    ],
+    "rainChance": [
+      0.3,
+      0.15,
+      0.3,
+      0.1
+    ]
+  },
+  "friendship": {
+    "talk": 0.5,
+    "loved": 2,
+    "liked": 1,
+    "neutral": 0.3,
+    "disliked": -1,
+    "lovedSuspicion": -3
+  },
+  "donation": {
+    "base": 50,
+    "perSuspicion": 3,
+    "amount": -8
+  },
+  "dormant": {
+    "days": 2,
+    "extraDecay": 3
+  },
+  "charity": {
+    "hour": 3,
+    "suspicion": -12,
+    "reputation": 4,
+    "cooldownDays": 3,
+    "seenChance": 0.25,
+    "seenSuspicion": 6
+  },
+  "mill": {
+    "suspicion": -15,
+    "cooldownDays": 5
+  },
+  "bribe": {
+    "cost": 80,
+    "suspicion": -12,
+    "cooldownDays": 7
+  },
+  "farm": {
+    "coopCost": 150,
+    "hens": 3,
+    "hiveCost": 120,
+    "sprinklerCost": 350,
+    "impWeaponCost": 90
+  },
+  "fishing": {
+    "minutes": 60,
+    "keyAfter": 12
   }
 }

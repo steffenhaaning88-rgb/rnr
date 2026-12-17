@@ -50,11 +50,11 @@ export function newRaidState(): RaidState {
 const R = balance.raids;
 
 /** Kaldes ved daggry: skal der planlægges et nyt angreb? Rigdom tiltrækker eventyrere. */
-export function maybeScheduleRaid(raid: RaidState, day: number, wealth: number, suspicion: number, rng: Rng): void {
+export function maybeScheduleRaid(raid: RaidState, day: number, wealth: number, suspicion: number, rng: Rng, smaller = false): void {
   if (raid.pending || raid.active || day < R.firstDay || day < (raid.nextEarliest ?? 0)) return;
   const chance = Math.min(R.maxChance, R.baseChance + wealth / R.wealthDivisor + suspicion / 400);
   if (!rng.chance(chance)) return;
-  const size = day < 8 ? 1 : day < 16 ? 2 : 3;
+  const size = Math.max(1, (day < 8 ? 1 : day < 16 ? 2 : 3) - (smaller ? 1 : 0));
   const party: string[] = [];
   for (let i = 0; i < size; i++) party.push(rng.chance(0.5) ? 'warrior' : 'thief');
   // Ved høj mistanke sender byen en paladin med.

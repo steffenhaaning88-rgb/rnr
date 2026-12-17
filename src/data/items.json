@@ -81,5 +81,96 @@
     "buyer": "torben",
     "reputation": 0,
     "suspicion": 2.5
+  },
+  {
+    "id": "clover",
+    "name": "Kløver",
+    "price": 14,
+    "buyer": "stall",
+    "reputation": 0.5,
+    "suspicion": 0
+  },
+  {
+    "id": "pepper",
+    "name": "Ild-peber",
+    "price": 55,
+    "buyer": "torben",
+    "reputation": 0,
+    "suspicion": 0,
+    "keep": 2
+  },
+  {
+    "id": "beet",
+    "name": "Blodroer",
+    "price": 30,
+    "buyer": "freja",
+    "reputation": 0,
+    "suspicion": 0.2
+  },
+  {
+    "id": "moonroot",
+    "name": "Månerødder",
+    "price": 380,
+    "buyer": "freja",
+    "reputation": 0,
+    "suspicion": 1
+  },
+  {
+    "id": "honey",
+    "name": "Honning",
+    "price": 40,
+    "buyer": "stall",
+    "reputation": 1,
+    "suspicion": 0,
+    "keep": 2
+  },
+  {
+    "id": "egg",
+    "name": "Æg",
+    "price": 10,
+    "buyer": "stall",
+    "reputation": 0.2,
+    "suspicion": 0,
+    "keep": 4
+  },
+  {
+    "id": "fish_small",
+    "name": "Skaller",
+    "price": 12,
+    "buyer": "stall",
+    "reputation": 0.2,
+    "suspicion": 0
+  },
+  {
+    "id": "fish_big",
+    "name": "Gedder",
+    "price": 38,
+    "buyer": "stall",
+    "reputation": 0.5,
+    "suspicion": 0
+  },
+  {
+    "id": "impweapon",
+    "name": "Imp-våben",
+    "price": 0,
+    "buyer": null,
+    "reputation": 0,
+    "suspicion": 0
+  },
+  {
+    "id": "key",
+    "name": "Gammel nøgle",
+    "price": 0,
+    "buyer": null,
+    "reputation": 0,
+    "suspicion": 0
+  },
+  {
+    "id": "moonseed",
+    "name": "Ældgamle frø",
+    "price": 0,
+    "buyer": null,
+    "reputation": 0,
+    "suspicion": 0
   }
 ]

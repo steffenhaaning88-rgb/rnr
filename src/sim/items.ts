@@ -21,6 +21,10 @@ export interface CropDef {
   name: string;
   daysToGrow: number;
   seedPrice: number;
+  /** Årstider, hvor den kan sås og gro: 0 forår, 1 sommer, 2 efterår, 3 vinter. */
+  seasons: number[];
+  /** Særlige frø, der ikke kan købes (fx månerod fra Slægtens Løndom). */
+  special?: boolean;
 }
 
 export interface RecipeDef {

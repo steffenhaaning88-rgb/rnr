@@ -9,6 +9,13 @@ export const SPEEDS = [10, 40, 200];
 
 export type Location = 'surface' | 'underworld';
 
+export interface MenuOption {
+  label: string;
+  /** Grå og kan ikke vælges (vis evt. hvorfor i label). */
+  disabled?: boolean;
+  run?: () => void;
+}
+
 /**
  * Det, alle scener deler: simulationen, tidens tilstand og en fælles beskedkanal
  * til UI-laget (toast og dialog). Ligger i Phasers registry under 'session'.
@@ -41,6 +48,12 @@ export class Session {
 
   toast(text: string, bad = false): void {
     this.events.emit('toast', text, bad);
+  }
+
+  /** Vis en menu med valg. Vælges et punkt, lukkes menuen, og punktets handling køres. */
+  menu(title: string, options: MenuOption[], text = ''): void {
+    this.dialogOpen = true;
+    this.events.emit('menu', title, text, options);
   }
 
   dialog(name: string, line: string): void {

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import balance from '../data/balance.json';
 import { sfx } from '../audio';
+import { heartMenu } from './menus';
 import { RECIPES, TRAPS } from '../sim/items';
 import {
   benchAt, cellAt, Cell, fungusStats, heartCell, Hero, humidity, idx, isWalkable, Monster, MONSTERS, toggleFungus,
@@ -24,10 +25,11 @@ const CELL_NAME: Record<Cell, string> = {
   c: 'Krystalåre', k: 'Destillerkolbe',
 };
 
-type Tool = 'none' | 'dig' | 'fungus' | 'bench' | 'spore' | 'vine' | 'remove';
+type Tool = 'none' | 'dig' | 'fungus' | 'bench' | 'spore' | 'vine' | 'remove' | 'heart';
 const TOOL_NAME: Record<Tool, string> = {
   none: 'Intet', dig: 'Grav', fungus: 'Svampekammer', bench: `Destillerkolbe (${balance.underworld.benchCost} guld)`,
   spore: 'Spore-mine (2 svampe)', vine: 'Slyngplante (15 guld)', remove: 'Fjern kolbe/fælde (halv pris retur)',
+  heart: 'Flyt hjertet: klik på et gulvfelt',
 };
 const TASK_ICON: Record<string, string> = { fight: '⚔', bind: '~', craft: '⚗' };
 
@@ -91,13 +93,9 @@ export class UnderworldScene extends Phaser.Scene {
       this.shrooms.push(this.add.image(x * TILE, y * TILE, 'mushrooms', 0).setOrigin(0).setDepth(y * TILE + 20).setVisible(false));
       this.marks.push(this.add.image(x * TILE, y * TILE - LIFT, 'uw_tiles', 7).setOrigin(0).setDepth(y * TILE + TILE + 0.5).setVisible(false));
     }
-    const heart = xy(heartCell(this.uw));
-    this.heartSprite = this.add.image(cx(heart.x), heart.y * TILE + TILE, 'uw_heart').setOrigin(0.5, 1).setDepth(heart.y * TILE + TILE - 1);
-    this.tweens.add({ targets: this.heartSprite, y: this.heartSprite.y - 1, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.heartGlow = this.add
-      .circle(cx(heart.x), heart.y * TILE + 4, 26, 0xff3355, 0.14)
-      .setDepth(-9)
-      .setBlendMode(Phaser.BlendModes.ADD);
+    this.heartSprite = this.add.image(0, 0, 'uw_heart').setOrigin(0.5, 1);
+    this.heartGlow = this.add.circle(0, 0, 26, 0xff3355, 0.14).setDepth(-9).setBlendMode(Phaser.BlendModes.ADD);
+    this.placeHeart();
     this.tweens.add({ targets: this.heartGlow, scale: 1.25, alpha: 0.08, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     this.humidityLayer = this.add.graphics().setDepth(8500).setVisible(false);
@@ -166,6 +164,12 @@ export class UnderworldScene extends Phaser.Scene {
           'Gravning om dagen kan mærkes oppe i landsbyen. Gør det hellere om natten.',
       );
     }
+  }
+
+  private placeHeart(): void {
+    const heart = xy(heartCell(this.uw));
+    this.heartSprite.setPosition(cx(heart.x), heart.y * TILE + TILE).setDepth(heart.y * TILE + TILE - 1);
+    this.heartGlow.setPosition(cx(heart.x), heart.y * TILE + 4);
   }
 
   private setTool(t: Tool): void {
@@ -260,6 +264,17 @@ export class UnderworldScene extends Phaser.Scene {
         if (err) this.session.toast(err);
         return;
       }
+      case 'heart': {
+        if (!first) return;
+        const err = g.moveHeart(i);
+        if (err) this.session.toast(err, true);
+        else {
+          sfx('thump');
+          this.setTool('none');
+          this.placeHeart();
+        }
+        return;
+      }
       case 'remove':
         if (!first) return;
         if (!g.removeTrap(i) && !g.removeBench(i)) this.session.toast('Intet at fjerne her');
@@ -349,8 +364,10 @@ export class UnderworldScene extends Phaser.Scene {
         this.scene.wake('Surface');
       });
     } else if (near.kind === 'heart') {
-      const err = g.recruitImp();
-      if (err) this.session.toast(err);
+      heartMenu(this.session, () => {
+        this.setTool('heart');
+        this.session.toast('Klik på det gulvfelt, hvor hjertet skal stå');
+      });
     } else if (near.kind === 'bench') {
       const err = g.cycleRecipe(near.cell);
       if (err) this.session.toast(err);
@@ -367,12 +384,11 @@ export class UnderworldScene extends Phaser.Scene {
 
   private updateHover(near: Near): void {
     const s = this.session;
-    const g = s.sim;
     const i = this.tool !== 'none' ? this.pointerCell(this.input.activePointer) : null;
     if (i === null) {
       this.hover.setVisible(false);
       if (near.kind === 'ladder') s.hint = 'E: Gå op ad stigen';
-      else if (near.kind === 'heart') s.hint = `E: Lok en ny imp op gennem hjertet (${g.impCost()} guld)`;
+      else if (near.kind === 'heart') s.hint = 'E: Dungeon-hjertet (imps, dvale, velgørenhed, flyt)';
       else if (near.kind === 'bench') s.hint = `E: Skift opskrift (nu: ${this.recipeName(near.cell)})`;
       else if (near.kind === 'monster') {
         const m = this.uw.monsters.find((x) => x.uid === near.uid);

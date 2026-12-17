@@ -8,28 +8,29 @@ export const SURFACE_MAP = [
   'T..RRRRRR......gggggg......rrrrrrrpppppT',
   'T..RRRRRR....T.gggggg...T..rrrrrrrpppppT',
   'T..WWDWWW.H....WWqWGW......WWWdWWWWwqWWT',
-  'T....=...........=...oo.CCCCCCCCCCCCC..T',
+  'T....=...........=...oo.CCCNCCCCCCCCC..T',
   'T.h..=..------...=......ClCCCCCCCCClC..T',
   'T.h..=.h.PPPP....=....,.CCCCCCCCCCCCC..T',
-  'T....=...PPPP....=......CCCCCCCCCCCCC..T',
+  'T....=...PPPP..K.=......CCCCCCCCCCCCC..T',
   'T.T..=...PPPP.,..=.b....CCCCSSCCCCCCC..T',
   'T....=...........=,.....CCCCCCCCCCCCC..T',
   'T....===================CCCCCCCCCCCCC..T',
   'T....===================CCCCCCCCCOCCC..T',
-  'T.T......YYYY...........CCCCCCCCCCCCC..T',
+  'T.T......YYYY..U........CCCCCCCCCCCCC..T',
   'T.....b..YYYY.....sssxs.ClCCCCCCCCClC..T',
   'T..~~~~~......T...sssss.CCCCCCCCCCCCC..T',
-  'T..~~~~~..........WWqWW................T',
-  'T..~~~~~....,b........n.............z..T',
+  'T..~~~~~.YYYY.....WWqWW................T',
+  'T..~~~~~.YYYYb........n.............z..T',
   'T..~~~~~........T...........,.....,..T.T',
-  'T....................,...T.....T.b.....T',
-  'T...z......T........,..b...............T',
+  'T........YYYY........,...T.....T.b.....T',
+  'T...z....YYYY.......,..b......M........T',
   'T......,..........z........z.......T...T',
   'T......................................T',
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
 ];
 
-export type Interaction = 'plot' | 'sleep' | 'hatch' | 'stall' | 'townhall' | 'well' | 'closed' | null;
+export type Interaction =
+  | 'plot' | 'sleep' | 'hatch' | 'stall' | 'townhall' | 'well' | 'closed' | 'board' | 'mill' | 'coop' | 'hive' | 'fish' | null;
 
 interface Legend {
   /** Indeks i public/assets/tiles.png (se tiles.txt). */
@@ -48,7 +49,7 @@ export const LEGEND: Record<string, Legend> = {
   '=': { tile: 2, blocked: false, interact: null },
   P: { tile: 3, blocked: false, interact: 'plot' },
   Y: { tile: 0, blocked: false, interact: 'plot' }, // jord, der kan købes på rådhuset
-  '~': { tile: 6, blocked: true, interact: null },
+  '~': { tile: 6, blocked: true, interact: 'fish' },
   T: { tile: 7, blocked: true, interact: null },
   R: { tile: 8, blocked: true, interact: null },
   r: { tile: 9, blocked: true, interact: null },
@@ -73,6 +74,10 @@ export const LEGEND: Record<string, Legend> = {
   o: { tile: 27, blocked: true, interact: null },
   h: { tile: 28, blocked: true, interact: null },
   z: { tile: 29, blocked: true, interact: null },
+  N: { tile: 12, blocked: true, interact: 'board' }, // opslagstavle
+  M: { tile: 0, blocked: true, interact: 'mill' }, // den gamle mølle
+  K: { tile: 0, blocked: true, interact: 'coop' }, // hønsehus (kan bygges)
+  U: { tile: 0, blocked: true, interact: 'hive' }, // bistade (kan bygges)
 };
 
 export const MAP_W = SURFACE_MAP[0].length;
@@ -121,6 +126,14 @@ export function propFrame(ch: string, tx: number, ty: number): number | null {
       return 8;
     case 'n':
       return 9;
+    case 'N':
+      return 11;
+    case 'M':
+      return 12;
+    case 'K':
+      return 13;
+    case 'U':
+      return 14;
     case '-':
       return 10;
     default:
@@ -130,7 +143,7 @@ export function propFrame(ch: string, tx: number, ty: number): number | null {
 
 /** Jorden under en bygning eller rekvisit. */
 export function groundTile(ch: string): number {
-  if (ch === 'l' || ch === 'S' || ch === 'O') return 12; // brosten
+  if (ch === 'l' || ch === 'S' || ch === 'O' || ch === 'N') return 12; // brosten
   if (ch === 'n') return 2; // sti
   if (BUILDING_CHARS.has(ch) || propFrame(ch, 0, 0) !== null) return 0; // græs
   return LEGEND[ch].tile;

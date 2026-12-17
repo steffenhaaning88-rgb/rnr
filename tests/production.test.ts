@@ -56,19 +56,19 @@ describe('produktion', () => {
   it('Freja køber eliksirer', () => {
     const g = new Game(newGame());
     g.advance(4 * 60); // kl. 10
-    g.talk('freja'); // første samtale: præsentation
     g.state.inventory.elixir_2 = 2;
     const gold = g.state.gold;
-    const { line } = g.talk('freja');
-    expect(line).toContain('Handlet');
+    g.sellAllTo('freja');
     expect(g.state.gold).toBe(gold + 440);
   });
 
-  it('kan skifte frø mellem kartofler og græskar', () => {
+  it('frø følger årstiden', () => {
     const g = new Game(newGame());
-    expect(g.cycleSeed()).toBe('pumpkin');
+    expect(g.plantable()).toEqual(['potato', 'clover']);
+    expect(g.cycleSeed()).toBe('clover');
     expect(g.plant(0)).toBeNull();
-    expect(g.state.plots[0].cropId).toBe('pumpkin');
+    expect(g.state.plots[0].cropId).toBe('clover');
+    expect(g.plant(1, 'pumpkin')).not.toBeNull(); // græskar sås først om sommeren
   });
 
   it('monstre får løn ved skumring, og uden guld surmuler de', () => {

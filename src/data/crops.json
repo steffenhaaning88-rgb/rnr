@@ -4,13 +4,68 @@
     "name": "Kartoffel",
     "daysToGrow": 4,
     "seedPrice": 10,
-    "note": "Alibi-afgrøde: kedelig, ærlig og god for omdømmet."
+    "seasons": [
+      0,
+      1,
+      2
+    ],
+    "note": "Alibi-afgrøde."
+  },
+  {
+    "id": "clover",
+    "name": "Kløver",
+    "daysToGrow": 3,
+    "seedPrice": 6,
+    "seasons": [
+      0,
+      1
+    ],
+    "note": "Bierne elsker den."
   },
   {
     "id": "pumpkin",
     "name": "Græskar",
     "daysToGrow": 8,
     "seedPrice": 35,
-    "note": "Langsom, men byens stolthed – giver meget omdømme."
+    "seasons": [
+      1,
+      2
+    ],
+    "note": "Byens stolthed."
+  },
+  {
+    "id": "pepper",
+    "name": "Ild-peber",
+    "daysToGrow": 6,
+    "seedPrice": 20,
+    "seasons": [
+      1
+    ],
+    "note": "Bruges til at smede imp-våben."
+  },
+  {
+    "id": "beet",
+    "name": "Blodroe",
+    "daysToGrow": 5,
+    "seedPrice": 15,
+    "seasons": [
+      2,
+      3
+    ],
+    "note": "Gror selv om vinteren. Helvedeshunde er vilde med dem."
+  },
+  {
+    "id": "moonroot",
+    "name": "Månerod",
+    "daysToGrow": 10,
+    "seedPrice": 0,
+    "seasons": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "special": true,
+    "note": "Ældgammelt frø fra Slægtens Løndom."
   }
 ]

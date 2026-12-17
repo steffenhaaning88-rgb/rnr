@@ -28,7 +28,27 @@
         "Kartofler. Bare kartofler. Ingen ville da gemme noget under kartofler … vel?"
       ]
     },
-    "service": null
+    "service": null,
+    "loves": [
+      "pumpkin",
+      "honey"
+    ],
+    "likes": [
+      "potato",
+      "egg",
+      "clover",
+      "fish_big"
+    ],
+    "dislikes": [
+      "mushroom",
+      "gear",
+      "beet"
+    ],
+    "perks": {
+      "3": "Frø 10 % billigere",
+      "6": "Skatten 25 % lavere",
+      "10": "Mistanken falder 1 ekstra om dagen"
+    }
   },
   {
     "id": "astrid",
@@ -59,6 +79,25 @@
         "Psst. {party} har spurgt meget til din gård. De taler om at gå på opdagelse {when}. Klokken elleve, sagde de.",
         "Hold godt fast i dine høtyve: {party} drak sig mod til i aftes og vil besøge din kælder {when}."
       ]
+    },
+    "loves": [
+      "honey",
+      "fish_big"
+    ],
+    "likes": [
+      "egg",
+      "potato",
+      "pepper",
+      "fish_small"
+    ],
+    "dislikes": [
+      "crystal",
+      "sleepcap"
+    ],
+    "perks": {
+      "3": "Hun sender bud om alle angreb",
+      "6": "Falske rygter koster det halve",
+      "10": "Angreb kommer med én eventyrer mindre"
     }
   },
   {
@@ -87,6 +126,24 @@
       "nothing": [
         "Kom igen, når De har noget sjældent. Eliksirer især. Søvnsvampe også."
       ]
+    },
+    "loves": [
+      "sleepcap",
+      "moonroot"
+    ],
+    "likes": [
+      "mushroom",
+      "beet",
+      "honey"
+    ],
+    "dislikes": [
+      "fish_small",
+      "fish_big"
+    ],
+    "perks": {
+      "3": "Hun betaler 10 % mere",
+      "6": "Hun betaler 20 % mere",
+      "10": "Hendes varer giver kun halv mistanke"
     }
   },
   {
@@ -115,6 +172,24 @@
       "nothing": [
         "Har De våben eller krystaller, så tager jeg dem. Ellers står De i lyset."
       ]
+    },
+    "loves": [
+      "crystal",
+      "pepper"
+    ],
+    "likes": [
+      "gear",
+      "egg",
+      "potato"
+    ],
+    "dislikes": [
+      "clover",
+      "honey"
+    ],
+    "perks": {
+      "3": "Han betaler 15 % mere",
+      "6": "Han sælger imp-våben billigt",
+      "10": "Vandingsanlæg til halv pris"
     }
   },
   {
@@ -141,6 +216,26 @@
       "suspicious": [
         "Jeg har tegnet et kort over alle hullerne i din mark. Vil du se det? Nej? Så viser jeg det til Kaptajn Vagn."
       ]
+    },
+    "loves": [
+      "honey",
+      "crystal"
+    ],
+    "likes": [
+      "egg",
+      "clover",
+      "fish_small",
+      "pumpkin"
+    ],
+    "dislikes": [
+      "beet",
+      "mushroom",
+      "gear"
+    ],
+    "perks": {
+      "3": "Hun sladrer ikke om lemmen",
+      "6": "Hun giver dig små fund om morgenen",
+      "10": "Hun er din allierede"
     }
   },
   {
@@ -168,6 +263,27 @@
         "Én forkert bevægelse, landmand, og jeg har Dem.",
         "Hvorfor er der jord under Deres negle klokken to om natten?"
       ]
+    },
+    "loves": [
+      "fish_big",
+      "egg"
+    ],
+    "likes": [
+      "potato",
+      "pumpkin",
+      "fish_small"
+    ],
+    "dislikes": [
+      "elixir_1",
+      "elixir_2",
+      "elixir_3",
+      "sleepcap",
+      "gear"
+    ],
+    "perks": {
+      "3": "Han ser dårligere i mørke",
+      "6": "Han kan bestikkes",
+      "10": "Han ser aldrig noget, og inspektioner finder intet"
     }
   }
 ]

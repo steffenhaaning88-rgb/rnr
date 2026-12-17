@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import balance from '../data/balance.json';
 import { sfx } from '../audio';
-import { CROPS, Game, ITEMS, NPCS } from '../sim/game';
+import { fish } from '../sim/farm';
+import { CROPS, Game, NPCS } from '../sim/game';
+import { friendship, perk } from '../sim/village';
+import { boardMenu, millMenu, npcMenu, sellMenu, townhallMenu } from './menus';
 import {
   BUILDING_CHARS, buildingBaseRow, cellAt, groundTile, Interaction, LEGEND, MAP_H, MAP_W, PLOT_CELLS, plotIndexAt, propFrame,
   SURFACE_MAP,
@@ -63,6 +66,7 @@ export class SurfaceScene extends Phaser.Scene {
   private windows: Phaser.GameObjects.Rectangle[] = [];
   private lamps: Array<{ x: number; y: number }> = [];
   private buildings: Array<{ parts: Phaser.GameObjects.Image[]; x0: number; x1: number; y0: number; base: number }> = [];
+  private farmProps: { coop?: Phaser.GameObjects.Image; hive?: Phaser.GameObjects.Image } = {};
   private trees: Array<{ img: Phaser.GameObjects.Image; tx: number; ty: number }> = [];
   /** Sat af tastetryk, så korte tryk mellem to frames ikke går tabt. */
   private want: 'E' | 'F' | null = null;
@@ -187,6 +191,8 @@ export class SurfaceScene extends Phaser.Scene {
         const frame = propFrame(ch, tx, ty);
         if (frame !== null) {
           const img = this.add.image(tx * TILE + TILE / 2, ty * TILE + TILE, 'props', frame).setOrigin(0.5, 1).setDepth(ty * TILE + TILE - 2);
+          if (ch === 'K') this.farmProps.coop = img;
+          if (ch === 'U') this.farmProps.hive = img;
           if (ch === 'T') {
             img.setTint(Phaser.Display.Color.GetColor(230 + ((tx * 31 + ty * 17) % 25), 255, 230 + ((tx * 13) % 25)));
             this.trees.push({ img, tx, ty });
@@ -244,7 +250,7 @@ export class SurfaceScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const dt = dtMs / 1000;
     const s = this.session;
-    s.help = 'WASD: gå   E: handling   F: gave/særlig handling   Q: skift frø   Tab: mistanke   P: pause   1/2/3: tid   H: hjælp';
+    s.help = 'WASD: gå   E: handling   Q: skift frø   Tab: mistanke   P: pause   1/2/3: tid   H: hjælp';
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(
         this.player, this.keys, dt, PLAYER_SPEED, this.facing,
@@ -263,11 +269,13 @@ export class SurfaceScene extends Phaser.Scene {
     if (target.cell && target.hint) this.marker.setVisible(true).setPosition(target.cell.tx * TILE, target.cell.ty * TILE);
     else this.marker.setVisible(false);
 
-    if (this.want && !s.dialogOpen) this.interact(target, this.want);
+    if (this.want && !s.dialogOpen) this.interact(target);
     this.want = null;
 
     this.drawPlots();
     this.updateOcclusion();
+    this.farmProps.coop?.setAlpha(this.sim.state.farm.coop ? 1 : 0.25);
+    this.farmProps.hive?.setAlpha(this.sim.state.farm.hive ? 1 : 0.25);
     const h = this.sim.state.clock.minute / 60;
     const lit = h >= 18 || h < 6 ? 0.85 : h >= 17 ? (h - 17) * 0.85 : 0;
     for (const w of this.windows) w.setFillStyle(0xffd27a, lit);
@@ -350,25 +358,9 @@ export class SurfaceScene extends Phaser.Scene {
     const [ox, oy] = DIR_OFFSET[this.facing];
     const fx = p.x + ox * 20, fy = p.y - 4 + oy * 20;
     const npc = this.npcs.find((n) => n.sprite.visible && Math.hypot(fx - n.sprite.x, fy - (n.sprite.y - 4)) < 22);
-    if (npc) return { kind: 'npc', npc, cell: null, hint: this.npcHint(npc.id) };
+    if (npc) return { kind: 'npc', npc, cell: null, hint: `E: ${NPCS[npc.id].name}  ${'♥'.repeat(Math.floor(friendship(this.sim, npc.id)))}` };
     const kind = cellAt(cell.tx, cell.ty).interact;
     return { kind, cell, hint: this.hintFor(kind, cell) };
-  }
-
-  private npcHint(id: string): string {
-    const name = NPCS[id].name;
-    const S = balance.social;
-    if (id === 'henrik') {
-      const n = this.sim.inv[S.giftItem] ?? 0;
-      return `E: Tal med ${name}${n ? `   F: Giv et græskar (mistanke ${S.giftSuspicion})` : ''}`;
-    }
-    if (id === 'astrid') return `E: Tal med ${name}   F: Betal for et falsk rygte (${S.rumorCost} guld, mistanke ${S.rumorSuspicion})`;
-    if (id === 'ida') return `E: Tal med ${name}   F: Giv hende slik, så hun løber hjem (${S.candyCost} guld)`;
-    if (id === 'vagn') return `E: Tal med ${name}`;
-    const buyer = NPCS[id].service as 'freja' | 'torben';
-    const goods = this.sim.sellable(buyer);
-    const total = goods.reduce((a, g) => a + g.total, 0);
-    return `E: Tal med ${name}${goods.length ? ` og sælg varer (${total} guld)` : ''}`;
   }
 
   private hintFor(kind: Interaction, cell: { tx: number; ty: number }): string {
@@ -383,19 +375,16 @@ export class SurfaceScene extends Phaser.Scene {
         }
         if (!p.cropId) {
           const c = CROPS[g.state.seed_choice];
-          return `E: Plant ${c.name.toLowerCase()} (${g.seedPrice(c.id)} guld)   Q: skift frø`;
+          if (!g.plantable().includes(c.id)) return `${c.name} kan ikke sås nu   Q: skift frø`;
+          return `E: Plant ${c.name.toLowerCase()} (${c.special ? 'ældgammelt frø' : g.seedPrice(c.id) + ' guld'})   Q: skift frø`;
         }
         if (g.isRipe(i)) return 'E: Høst';
         if (!p.watered) return 'E: Vand marken';
         if (!p.fertilized && (g.inv.compost ?? 0) > 0) return 'E: Gød med svampekompost';
         return `${CROPS[p.cropId].name} · vokser (${p.daysGrown}/${CROPS[p.cropId].daysToGrow})${p.fertilized ? ' · gødet' : ''}`;
       }
-      case 'stall': {
-        const goods = g.sellable('stall');
-        if (!goods.length) return 'Din salgsbod (intet at sælge)';
-        const total = goods.reduce((a, x) => a + x.total, 0);
-        return `E: Sælg ${goods.map((x) => `${x.n} ${ITEMS[x.id].name.toLowerCase()}`).join(', ')} (${total} guld)`;
-      }
+      case 'stall':
+        return 'E: Salgsboden';
       case 'sleep':
         return 'E: Gå i seng';
       case 'hatch': {
@@ -405,10 +394,18 @@ export class SurfaceScene extends Phaser.Scene {
         );
         return watcher ? `E: Gå ned i kælderen – PAS PÅ, ${NPCS[watcher.id].name} kigger!` : 'E: Gå ned i kælderen';
       }
-      case 'townhall': {
-        const price = g.landPrice();
-        return price ? `E: Køb 4 marker mere på rådhuset (${price} guld)` : 'Rådhuset';
-      }
+      case 'townhall':
+        return 'E: Rådhuset (jord, donationer, byggeri)';
+      case 'board':
+        return `E: Opslagstavlen (${(g.state.orders ?? []).length} bestillinger)`;
+      case 'mill':
+        return 'E: Den gamle mølle';
+      case 'coop':
+        return g.state.farm.coop ? `Hønsehuset (${balance.farm.hens} æg hver morgen)` : 'Her kan stå et hønsehus – byg det på rådhuset';
+      case 'hive':
+        return g.state.farm.hive ? 'Bistadet (honning, når der gror kløver)' : 'Her kan stå et bistade – byg det på rådhuset';
+      case 'fish':
+        return g.phase === 'night' ? 'Dammen (for mørkt til at fiske)' : 'E: Fisk en time';
       case 'well':
         return 'E: Kig i brønden';
       default:
@@ -416,7 +413,7 @@ export class SurfaceScene extends Phaser.Scene {
     }
   }
 
-  private interact(t: Target, key: 'E' | 'F'): void {
+  private interact(t: Target): void {
     const g = this.sim;
     const s = this.session;
     if (t.kind === 'npc' && t.npc) {
@@ -426,50 +423,48 @@ export class SurfaceScene extends Phaser.Scene {
       n.sprite.anims.stop();
       n.sprite.setFrame(DIR_ROW[n.facing] * 3);
       n.target = null;
-      n.wait = 3;
-      if (key === 'F') {
-        if (n.id === 'ida') {
-          const err = g.giveCandy();
-          if (err) s.toast(err);
-          else {
-            sfx('coin');
-            s.dialog(NPCS.ida.name, 'SLIK! Tak! Jeg løber hjem og spiser det hele, før mor ser det. Monstrene må vente til i morgen!');
-          }
-          return;
-        }
-        const err = n.id === 'henrik' ? g.giveGift('henrik') : n.id === 'astrid' ? g.buyRumor() : null;
-        if (err) s.toast(err);
-        else if (n.id === 'henrik') s.dialog(NPCS.henrik.name, 'Et græskar! Til mig? Sikke en dejlig, almindelig, ærlig landmand De er. Jeg vil sige det til alle.');
-        else if (n.id === 'astrid') s.dialog(NPCS.astrid.name, 'Grævlinger. Store, larmende grævlinger. Det er dét, folk hører om natten. Det skal jeg nok få dem til at tro.');
-        return;
-      }
-      const { name, line } = g.talk(n.id);
-      s.dialog(name, line);
+      n.wait = 4;
+      npcMenu(s, n.id);
       return;
     }
-    if (key === 'F') return;
     switch (t.kind) {
       case 'plot': {
         const i = plotIndexAt(t.cell!.tx, t.cell!.ty);
         const p = g.state.plots[i];
         if (g.isPlotLocked(i)) return;
         let err: string | null;
-        let ok: Parameters<typeof sfx>[0] = 'click';
-        if (!p.cropId) [err, ok] = [g.plant(i), 'plant'];
-        else if (g.isRipe(i)) [err, ok] = [g.harvest(i), 'plant'];
+        let good: Parameters<typeof sfx>[0] = 'click';
+        if (!p.cropId) [err, good] = [g.plant(i), 'plant'];
+        else if (g.isRipe(i)) [err, good] = [g.harvest(i), 'plant'];
         else if (!p.watered) err = g.water(i);
         else if (!p.fertilized && (g.inv.compost ?? 0) > 0) err = g.fertilize(i);
         else err = 'Marken er vandet – den vokser i nat';
         if (err) {
           s.toast(err);
           sfx('fail');
-        } else sfx(ok);
+        } else sfx(good);
         return;
       }
-      case 'stall': {
-        if (!g.sellable('stall').length) s.toast('Intet at sælge');
-        else if (g.phase !== 'day') s.toast('Torvet er lukket');
-        else g.sellAllTo('stall');
+      case 'stall':
+        sellMenu(s, 'stall', 'Salgsboden');
+        return;
+      case 'townhall':
+        townhallMenu(s);
+        return;
+      case 'board':
+        boardMenu(s);
+        return;
+      case 'mill':
+        millMenu(s);
+        return;
+      case 'fish': {
+        const r = fish(g);
+        if (typeof r === 'string') s.toast(r);
+        else {
+          sfx(r.item ? 'coin' : 'fail');
+          if (r.item === 'key') s.dialog('Et fund i dammen', r.text);
+          else s.toast(r.text);
+        }
         return;
       }
       case 'sleep': {
@@ -486,7 +481,7 @@ export class SurfaceScene extends Phaser.Scene {
         const R = balance.social.witnessTiles * TILE;
         const seen = this.npcs
           .filter((n) => (n.id === 'vagn' || n.id === 'ida') && n.sprite.visible)
-          .filter((n) => Math.hypot(n.sprite.x - this.player.x, n.sprite.y - this.player.y) < R)
+          .filter((n) => Math.hypot(n.sprite.x - this.player.x, n.sprite.y - this.player.y) < R * (n.id === 'vagn' && perk(g, 'vagn', 3) ? 0.5 : 1))
           .map((n) => n.id);
         g.witnessHatch(seen);
         this.cameras.main.fadeOut(250, 0, 0, 0);
@@ -495,14 +490,6 @@ export class SurfaceScene extends Phaser.Scene {
           if (this.scene.isSleeping('Underworld')) this.scene.wake('Underworld');
           else this.scene.run('Underworld');
         });
-        return;
-      }
-      case 'townhall': {
-        const err = g.landPrice() === null ? 'Rådhuset har ikke mere jord at sælge' : g.buyLand();
-        if (err) {
-          s.toast(err);
-          sfx('fail');
-        } else sfx('coin');
         return;
       }
       case 'well':
@@ -530,7 +517,8 @@ export class SurfaceScene extends Phaser.Scene {
       }
       const def = CROPS[p.cropId];
       const stage = g.isRipe(i) ? 4 : Math.min(3, Math.floor((p.daysGrown / def.daysToGrow) * 4));
-      this.plotCrop[i].setVisible(true).setFrame(stage + (p.cropId === 'pumpkin' ? 5 : 0));
+      const base = { potato: 0, pumpkin: 5, clover: 10, pepper: 15, beet: 20, moonroot: 25 }[p.cropId] ?? 0;
+      this.plotCrop[i].setVisible(true).setFrame(stage + base);
     });
   }
 }

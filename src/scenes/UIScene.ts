@@ -5,7 +5,7 @@ import { CROPS } from '../sim/items';
 import { currentGoal } from '../sim/goals';
 import { partyDescription } from '../sim/raids';
 import { MONSTERS } from '../sim/underworld';
-import { getSession, Session, SPEEDS } from './shared';
+import { getSession, MenuOption, Session, SPEEDS } from './shared';
 
 const W = 960, H = 540;
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: '#f3ead7' };
@@ -61,6 +61,10 @@ export class UIScene extends Phaser.Scene {
   private rain: Phaser.GameObjects.Rectangle[] = [];
   private touchButtons: Array<{ c: Phaser.GameObjects.Arc; t: Phaser.GameObjects.Text; onlyUnder: boolean }> = [];
   private closeDialog: () => void = () => {};
+  private menuBox!: Phaser.GameObjects.Container;
+  private menuItems: Phaser.GameObjects.Text[] = [];
+  private menuOptions: MenuOption[] = [];
+  private menuSel = 0;
   private dialogQueue: Array<[string, string]> = [];
   private gameOver!: Phaser.GameObjects.Container;
 
@@ -114,9 +118,9 @@ export class UIScene extends Phaser.Scene {
       this.reasonsBg.setVisible(v);
     });
     kb.on('keydown-P', () => (s.paused = !s.paused));
-    kb.on('keydown-ONE', () => (s.speed = 0));
-    kb.on('keydown-TWO', () => (s.speed = 1));
-    kb.on('keydown-THREE', () => (s.speed = 2));
+    kb.on('keydown-ONE', () => !this.menuBox.visible && (s.speed = 0));
+    kb.on('keydown-TWO', () => !this.menuBox.visible && (s.speed = 1));
+    kb.on('keydown-THREE', () => !this.menuBox.visible && (s.speed = 2));
     kb.on('keydown-H', () => this.helpBox.setVisible(!this.helpBox.visible));
     kb.on('keydown-N', () => this.toast(toggleMute() ? 'Lyd slået fra' : 'Lyd slået til', false));
     kb.on('keydown-ENTER', () => {
@@ -125,7 +129,9 @@ export class UIScene extends Phaser.Scene {
         location.reload();
       }
     });
+    this.setupMenu();
     const close = () => {
+      if (this.menuBox.visible) return;
       if (!this.dialog.visible) return;
       this.dialog.setVisible(false);
       const next = this.dialogQueue.shift();
@@ -249,6 +255,92 @@ export class UIScene extends Phaser.Scene {
     }
   }
 
+  /** Valgmenu: piletaster/W/S + E eller tal 1–9, mus og touch. Esc lukker. */
+  private setupMenu(): void {
+    const s = this.session;
+    const bg = this.add.rectangle(0, 0, 680, 100, 0x1d1612, 0.96).setOrigin(0).setStrokeStyle(3, 0xc9a87a);
+    const title = this.add.text(20, 14, '', { ...FONT, fontSize: '17px', color: '#e8c66a' });
+    const body = this.add.text(20, 42, '', { ...FONT, fontSize: '14px', wordWrap: { width: 640 }, color: '#cdbfa3' });
+    this.menuBox = this.add.container(140, 60, [bg, title, body]).setVisible(false).setDepth(9500);
+    const render = () => {
+      this.menuItems.forEach((t, i) => {
+        const o = this.menuOptions[i];
+        if (!o) return;
+        t.setColor(o.disabled ? '#6f665a' : i === this.menuSel ? '#e8c66a' : '#f3ead7');
+        t.setText(`${i === this.menuSel ? '▸' : ' '} ${i + 1}. ${o.label}`);
+      });
+    };
+    const close = () => {
+      this.menuBox.setVisible(false);
+      this.time.delayedCall(60, () => {
+        if (!this.menuBox.visible && !this.dialog.visible) s.dialogOpen = false;
+      });
+    };
+    const choose = (i: number) => {
+      const o = this.menuOptions[i];
+      if (!o || o.disabled) {
+        sfx('fail');
+        return;
+      }
+      sfx('click');
+      close();
+      // Kør efter lukning, så handlingen kan åbne en ny menu eller dialog.
+      this.time.delayedCall(70, () => o.run?.());
+    };
+    s.events.on('menu', (t: string, text: string, options: MenuOption[]) => {
+      this.menuItems.forEach((x) => x.destroy());
+      this.menuOptions = options;
+      this.menuSel = Math.max(0, options.findIndex((o) => !o.disabled));
+      title.setText(t);
+      body.setText(text);
+      let y = 42 + (text ? body.height + 10 : 0);
+      this.menuItems = options.map((o, i) => {
+        const item = this.add
+          .text(24, y + i * 26, '', { ...FONT, fontSize: '15px', wordWrap: { width: 640 } })
+          .setInteractive({ useHandCursor: true });
+        item.on('pointerover', () => {
+          this.menuSel = i;
+          render();
+        });
+        item.on('pointerdown', () => choose(i));
+        return item;
+      });
+      this.menuBox.add(this.menuItems);
+      y += options.length * 26 + 30;
+      bg.setSize(680, y);
+      const esc = this.add.text(660, y - 22, 'Esc: luk', { ...FONT, fontSize: '11px', color: '#8a7f6a' }).setOrigin(1, 0);
+      this.menuItems.push(esc);
+      this.menuBox.add(esc);
+      this.menuBox.setY(Math.max(40, (H - y) / 2 - 30));
+      render();
+      this.menuBox.setVisible(true);
+      sfx('talk');
+    });
+    const kb = this.input.keyboard!;
+    const move = (d: number) => {
+      if (!this.menuBox.visible || !this.menuOptions.length) return;
+      for (let k = 0; k < this.menuOptions.length; k++) {
+        this.menuSel = (this.menuSel + d + this.menuOptions.length) % this.menuOptions.length;
+        if (!this.menuOptions[this.menuSel].disabled) break;
+      }
+      render();
+    };
+    kb.on('keydown-UP', () => move(-1));
+    kb.on('keydown-W', () => move(-1));
+    kb.on('keydown-DOWN', () => move(1));
+    kb.on('keydown-S', () => move(1));
+    const pick = () => this.menuBox.visible && choose(this.menuSel);
+    kb.on('keydown-E', pick);
+    kb.on('keydown-SPACE', pick);
+    kb.on('keydown-ENTER', pick);
+    kb.on('keydown-ESC', () => this.menuBox.visible && close());
+    kb.on('keydown', (ev: KeyboardEvent) => {
+      if (!this.menuBox.visible) return;
+      const n = Number(ev.key);
+      if (n >= 1 && n <= 9) choose(n - 1);
+    });
+  }
+
   /** Touch-styring: joystick til venstre, knapper til højre. Vises kun på touchskærme (eller med ?touch). */
   private setupTouch(): void {
     const s = this.session;
@@ -269,7 +361,9 @@ export class UIScene extends Phaser.Scene {
       const t = this.add.text(x, y, label, { ...FONT, fontSize: '15px', align: 'center' }).setOrigin(0.5).setDepth(8001);
       c.on('pointerdown', () => {
         c.setFillStyle(0xc9a87a, 0.7);
-        if (this.dialog.visible) this.closeDialog();
+        if (this.menuBox.visible) {
+          if (key === 'E') this.input.keyboard!.emit('keydown-E');
+        } else if (this.dialog.visible) this.closeDialog();
         else s.events.emit('vkey', key);
       });
       c.on('pointerup', () => c.setFillStyle(0x1d1612, 0.7));

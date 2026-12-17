@@ -4,11 +4,13 @@ import { ClockState, MINUTES_PER_DAY, Phase, phaseAt } from './clock';
 import { Emitter } from './events';
 import { Buyer, CROPS, ITEMS, RECIPE_ORDER, TRAPS } from './items';
 import { maybeScheduleRaid, newRaidState, partyDescription, RaidState, tickRaid } from './raids';
+import { farmMorning, freshFarm, FarmState, inSeason, season } from './farm';
 import { bridgeBuilderReached, currentGoal, GOALS, shadowLordReached } from './goals';
 import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
+import { addFriendship, isDormant, Order, perk, runCharity, updateOrders } from './village';
 import {
-  benchAt, buildBench, isWalkable, migrateUnderworld, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
+  benchAt, bfs, buildBench, heartCell, isWalkable, ladderCell, migrateUnderworld, neighbors, setCell, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
   UnderworldState, UwContext,
 } from './underworld';
 
@@ -23,6 +25,11 @@ export interface NpcDef {
   minSuspicion?: number;
   service: 'rumors' | 'freja' | 'torben' | null;
   lines: { first: string[]; calm: string[]; wary: string[]; suspicious: string[]; rumor?: string[]; nothing?: string[] };
+  loves?: string[];
+  likes?: string[];
+  dislikes?: string[];
+  /** Fordele ved et antal hjerter, fx { "3": "Frø 10 % billigere" }. */
+  perks?: Record<string, string>;
 }
 
 export const NPCS: Record<string, NpcDef> = Object.fromEntries((npcData as unknown as NpcDef[]).map((n) => [n.id, n]));
@@ -31,6 +38,7 @@ export interface NpcState {
   friendship: number;
   lastTalkDay: number;
   talks: number;
+  lastGiftDay?: number;
 }
 
 export interface Plot {
@@ -55,6 +63,13 @@ export interface GameState {
   raid: RaidState;
   /** Hvilket frø spilleren planter med (skiftes med Q). */
   seed_choice: string;
+  farm: FarmState;
+  /** Hvornår en handling sidst blev brugt (dag), fx bestikkelse og falske spor. */
+  cooldowns?: Record<string, number>;
+  orders?: Order[];
+  nextOrderId?: number;
+  /** Natten (dag), hvor monstrene laver hemmelig velgørenhed kl. 03. */
+  charityNight?: number | null;
   /** Dagens vejr. Regn vander markerne. */
   weather?: 'sun' | 'rain';
   /** Varslet inspektion fra Kaptajn Vagn (dag, kl. 12). */
@@ -98,6 +113,7 @@ export function newGame(seed = 1): GameState {
     raid: newRaidState(),
     seed_choice: 'potato',
     stats: { earned: 0 },
+    farm: freshFarm(),
     goalsDone: [],
     landBought: 0,
   };
@@ -121,6 +137,7 @@ export function migrate(state: GameState): GameState {
   state.seed_choice ??= 'potato';
   state.stats ??= fresh.stats;
   state.goalsDone ??= [];
+  state.farm ??= freshFarm();
   state.landBought ??= 0;
   while (state.plots.length < fresh.plots.length) state.plots.push(freshPlot());
   return state;
@@ -131,7 +148,7 @@ export function migrate(state: GameState): GameState {
  */
 export class Game {
   readonly events = new Emitter<GameEvents>();
-  private rng: Rng;
+  readonly rng: Rng;
   private uwCtx: UwContext;
 
   constructor(public state: GameState = newGame()) {
@@ -146,7 +163,16 @@ export class Game {
       log: (text) => this.events.emit('log', { text }),
       suspicion: (amount, reason) => this.addSuspicion(amount, reason),
       stat: (name, n = 1) => (this.state.stats[name] = (this.state.stats[name] ?? 0) + n),
+      dormant: () => isDormant(this),
     };
+  }
+
+  rngChance(p: number): boolean {
+    return this.rng.chance(p);
+  }
+
+  rngNext(): number {
+    return this.rng.next();
   }
 
   get phase(): Phase {
@@ -238,6 +264,7 @@ export class Game {
   private onHour(): void {
     const hour = this.state.clock.minute / 60;
     if (hour === 6) this.dawn();
+    runCharity(this);
     const insp = this.state.inspection;
     if (insp && insp.day === this.state.clock.day && hour === balance.inspection.hour) this.runInspection();
   }
@@ -260,15 +287,16 @@ export class Game {
       );
     }
 
-    const decay = balance.suspicion.dailyDecayBase + s.reputation * balance.suspicion.dailyDecayPerReputation;
-    this.addSuspicion(-decay, 'Hverdagen går sin gang (omdømme dæmper snak)');
+    const decay =
+      balance.suspicion.dailyDecayBase +
+      s.reputation * balance.suspicion.dailyDecayPerReputation +
+      (perk(this, 'henrik', 10) ? 1 : 0) +
+      (isDormant(this) ? balance.dormant.extraDecay : 0);
+    this.addSuspicion(-decay, isDormant(this) ? 'Stille nætter – kælderen er i dvale' : 'Hverdagen går sin gang (omdømme dæmper snak)');
 
     if (s.clock.day % balance.tax.everyDays === 0) this.collectTax();
-    s.weather = this.rng.chance(balance.weather.rainChance) ? 'rain' : 'sun';
-    if (s.weather === 'rain') {
-      for (const p of s.plots) if (p.cropId) p.watered = true;
-      this.events.emit('log', { text: 'Det regner i dag – markerne vander sig selv' });
-    }
+    farmMorning(this);
+    updateOrders(this, (item) => !CROPS[item] || inSeason(item, s.clock.day));
     if (s.clock.day % balance.festival.everyDays === 0) {
       this.events.emit('notice', {
         title: 'Høstfest i Solbakke!',
@@ -278,7 +306,12 @@ export class Game {
       });
       this.addSuspicion(balance.festival.suspicion, 'Høstfest – byen har andet at tænke på');
     }
-    maybeScheduleRaid(s.raid, s.clock.day, this.wealth(), s.suspicion.value, this.rng);
+    const hadRaid = !!s.raid.pending;
+    maybeScheduleRaid(s.raid, s.clock.day, this.wealth(), s.suspicion.value, this.rng, perk(this, 'astrid', 10));
+    if (!hadRaid && s.raid.pending && perk(this, 'astrid', 3)) {
+      s.raid.pending.known = true;
+      this.events.emit('log', { text: `Kroejer Astrid sender bud: eventyrere er på vej (${partyDescription(s.raid.pending.party)})` });
+    }
     this.events.emit('newDay', { day: s.clock.day });
   }
 
@@ -286,7 +319,8 @@ export class Game {
   taxDue(): number {
     const T = balance.tax;
     const plots = balance.land.startPlots + (this.state.landBought ?? 0) * balance.land.plotsPerPurchase;
-    return Math.round(T.base + plots * T.perPlot + Math.max(0, this.state.gold - T.freeGold) * T.rate);
+    const tax = T.base + plots * T.perPlot + Math.max(0, this.state.gold - T.freeGold) * T.rate;
+    return Math.round(tax * (perk(this, 'henrik', 6) ? 0.75 : 1));
   }
 
   /** Skattedag: rådhuset tager sin del. Kan man ikke betale, bliver byen mistænksom. */
@@ -344,7 +378,7 @@ export class Game {
     const s = this.state;
     const I = balance.inspection;
     s.inspection = null;
-    const found = I.evidence.filter((k) => (this.inv[k] ?? 0) > 0);
+    const found = perk(this, 'vagn', 10) ? [] : I.evidence.filter((k) => (this.inv[k] ?? 0) > 0);
     if (found.length) {
       const n = found.reduce((a, k) => a + this.inv[k], 0);
       for (const k of found) this.inv[k] = 0;
@@ -365,16 +399,27 @@ export class Game {
 
   /** Frøpris – stiger, når byen er mistænksom. */
   seedPrice(cropId: string): number {
-    const base = CROPS[cropId].seedPrice;
-    return this.state.suspicion.value >= 25 ? Math.ceil(base * balance.suspicion.seedPriceFactorAt25) : base;
+    let price = CROPS[cropId].seedPrice;
+    if (this.state.suspicion.value >= 25) price *= balance.suspicion.seedPriceFactorAt25;
+    if (perk(this, 'henrik', 3)) price *= 0.9;
+    return Math.ceil(price);
   }
 
   // ---- Landbrug ----
 
   cycleSeed(): string {
-    const ids = Object.keys(CROPS);
+    const ids = this.plantable();
+    if (!ids.length) return this.state.seed_choice;
     this.state.seed_choice = ids[(ids.indexOf(this.state.seed_choice) + 1) % ids.length];
     return this.state.seed_choice;
+  }
+
+  /** Frø, der kan sås lige nu (årstid, og særlige frø kun hvis man har dem). */
+  plantable(): string[] {
+    const day = this.state.clock.day;
+    return Object.values(CROPS)
+      .filter((c) => inSeason(c.id, day) && (!c.special || (this.inv.moonseed ?? 0) > 0))
+      .map((c) => c.id);
   }
 
   plant(plotIndex: number, cropId = this.state.seed_choice): string | null {
@@ -382,6 +427,15 @@ export class Game {
     const crop = CROPS[cropId];
     if (!p || !crop) return 'Ukendt mark eller afgrøde';
     if (this.isPlotLocked(plotIndex)) return 'Den jord er ikke din endnu – køb den på rådhuset';
+    if (!inSeason(cropId, this.state.clock.day)) return `${crop.name} kan ikke sås om ${['foråret', 'sommeren', 'efteråret', 'vinteren'][season(this.state.clock.day)]}`;
+    if (crop.special) {
+      if ((this.inv.moonseed ?? 0) < 1) return 'Du har ingen ældgamle frø';
+      if (this.phase !== 'day') return 'Man planter ikke i mørke – det ser mistænkeligt ud';
+      if (p.cropId) return 'Marken er allerede tilsået';
+      this.inv.moonseed -= 1;
+      Object.assign(p, freshPlot(), { cropId });
+      return null;
+    }
     if (this.phase !== 'day') return 'Man planter ikke i mørke – det ser mistænkeligt ud';
     if (p.cropId) return 'Marken er allerede tilsået';
     const price = this.seedPrice(cropId);
@@ -427,20 +481,35 @@ export class Game {
 
   /** Sælg en vare (behold evt. `keep` stk.). Ærligt landbrug giver omdømme; eksotiske varer giver mistanke. */
   sell(itemId: string, keep = ITEMS[itemId]?.keep ?? 0): string | null {
+    return this.sellN(itemId, Math.max(0, (this.inv[itemId] ?? 0) - keep));
+  }
+
+  /** Pris pr. stk. – venskab med køberen kan give mere. */
+  price(itemId: string): number {
+    const item = ITEMS[itemId];
+    let f = 1;
+    if (item.buyer === 'freja') f += perk(this, 'freja', 6) ? 0.2 : perk(this, 'freja', 3) ? 0.1 : 0;
+    if (item.buyer === 'torben' && perk(this, 'torben', 3)) f += 0.15;
+    return Math.round(item.price * f);
+  }
+
+  /** Sælg præcis n stk. af en vare. */
+  sellN(itemId: string, n: number): string | null {
     const item = ITEMS[itemId];
     if (!item) return 'Ukendt vare';
-    const n = Math.max(0, (this.inv[itemId] ?? 0) - keep);
-    if (n === 0) return 'Intet at sælge';
+    n = Math.min(n, this.inv[itemId] ?? 0);
+    if (n <= 0) return 'Intet at sælge';
     if (this.phase !== 'day') return 'Der er lukket';
     this.inv[itemId] -= n;
-    const earned = n * item.price;
+    const earned = n * this.price(itemId);
     this.state.gold += earned;
     this.state.stats.earned += earned;
     if (item.buyer === 'freja') this.state.stats.soldFreja = (this.state.stats.soldFreja ?? 0) + n;
     this.state.reputation = clamp(this.state.reputation + n * item.reputation);
     this.events.emit('log', { text: `Solgte ${n} × ${item.name} for ${earned} guld` });
     if (item.suspicion > 0) {
-      this.addSuspicion(n * item.suspicion, `Solgte ${n} ${item.name.toLowerCase()} – hvor kommer de fra?`);
+      const factor = item.buyer === 'freja' && perk(this, 'freja', 10) ? 0.5 : 1;
+      this.addSuspicion(n * item.suspicion * factor, `Solgte ${n} ${item.name.toLowerCase()} – hvor kommer de fra?`);
     }
     return null;
   }
@@ -451,7 +520,7 @@ export class Game {
       .filter((i) => i.buyer === buyer)
       .map((i) => {
         const n = Math.max(0, (this.inv[i.id] ?? 0) - (i.keep ?? 0));
-        return { id: i.id, n, total: n * i.price };
+        return { id: i.id, n, total: n * this.price(i.id) };
       })
       .filter((x) => x.n > 0);
   }
@@ -488,8 +557,8 @@ export class Game {
   /** Spilleren gik ned gennem lemmen – så nogen det? */
   witnessHatch(seenBy: string[]): void {
     const S = balance.social;
-    if (seenBy.includes('vagn')) this.addSuspicion(S.seenByVagn, 'Kaptajn Vagn så dig forsvinde ned i en lem');
-    if (seenBy.includes('ida')) this.addSuspicion(S.seenByIda, 'Lille Ida fortæller alle om lemmen ved dit hus');
+    if (seenBy.includes('vagn') && !perk(this, 'vagn', 10)) this.addSuspicion(S.seenByVagn, 'Kaptajn Vagn så dig forsvinde ned i en lem');
+    if (seenBy.includes('ida') && !perk(this, 'ida', 3)) this.addSuspicion(S.seenByIda, 'Lille Ida fortæller alle om lemmen ved dit hus');
   }
 
   /** Tal med en NPC. Første samtale hver dag giver omdømme. Handlende NPC'er køber dine varer. */
@@ -510,41 +579,27 @@ export class Game {
     else if (s.suspicion.value >= 25) line = pick(def.lines.wary);
     else line = pick(def.lines.calm);
 
-    if (def.service === 'freja' || def.service === 'torben') {
-      const goods = this.sellable(def.service);
-      if (goods.length && npc.talks > 0) {
-        const total = this.sellAllTo(def.service);
-        line += `\n\n(Handlet: ${goods.map((g) => `${g.n} × ${ITEMS[g.id].name}`).join(', ')} for i alt ${total} guld.)`;
-      } else if (npc.talks > 0 && def.lines.nothing) line = pick(def.lines.nothing);
-    }
-
     npc.talks += 1;
     if (npc.lastTalkDay !== s.clock.day) {
       npc.lastTalkDay = s.clock.day;
-      npc.friendship += 1;
+      addFriendship(this, npcId, balance.friendship.talk);
       s.reputation = clamp(s.reputation + def.reputationPerDailyTalk);
       this.events.emit('log', { text: `En hyggelig snak med ${def.name} (+omdømme)` });
     }
     return { name: def.name, line };
   }
 
-  /** Giv en gave (et græskar) til en NPC – dæmper mistanken. */
-  giveGift(npcId: string): string | null {
-    const S = balance.social;
-    if ((this.inv[S.giftItem] ?? 0) < 1) return `Du har intet ${ITEMS[S.giftItem].name.toLowerCase()} at give`;
-    this.inv[S.giftItem] -= 1;
-    const festival = this.state.clock.day % balance.festival.everyDays === 0;
-    this.state.reputation = clamp(this.state.reputation + S.giftReputation + (festival ? balance.festival.pumpkinBonus : 0));
-    this.addSuspicion(S.giftSuspicion, `${NPCS[npcId].name} fik et flot græskar – sikke en flink landmand`);
-    return null;
+  rumorCost(): number {
+    return perk(this, 'astrid', 6) ? Math.round(balance.social.rumorCost / 2) : balance.social.rumorCost;
   }
 
   /** Betal Astrid for at sprede et falsk rygte. */
   buyRumor(): string | null {
     const S = balance.social;
     if (this.state.suspicion.value <= 0) return 'Ingen snak at kvæle';
-    if (this.state.gold < S.rumorCost) return `Det koster ${S.rumorCost} guld`;
-    this.state.gold -= S.rumorCost;
+    const cost = this.rumorCost();
+    if (this.state.gold < cost) return `Det koster ${cost} guld`;
+    this.state.gold -= cost;
     this.addSuspicion(S.rumorSuspicion, 'Astrid fortæller alle, at lyden om natten er grævlinger');
     return null;
   }
@@ -631,6 +686,29 @@ export class Game {
       else this.inv[k] = (this.inv[k] ?? 0) + back;
     }
     return true;
+  }
+
+  /** Flyt dungeon-hjertet til et andet gulvfelt (længere inde = længere vej for heltene). */
+  moveHeart(cell: number): string | null {
+    const uw = this.state.underworld;
+    const cost = balance.underworld.moveHeartCost;
+    if (uw.cells[cell] !== '.') return 'Hjertet skal stå på almindeligt gulv';
+    if (uw.monsters.some((m) => m.cell === cell) || uw.heroes.some((h) => h.cell === cell)) return 'Der står nogen i vejen';
+    if (this.state.raid.active) return 'Ikke midt i et angreb!';
+    if (this.state.gold < cost) return `Det koster ${cost} guld at flytte hjertet`;
+    const old = heartCell(uw);
+    // Hjertet skal kunne nås fra stigen, ellers kan monstrene ikke spise.
+    const prev = bfs(uw, ladderCell(uw));
+    if (!neighbors(cell).some((n) => prev[n] !== -2)) return 'Hjertet skal kunne nås fra stigen';
+    this.state.gold -= cost;
+    setCell(uw, old, '.');
+    setCell(uw, cell, 'H');
+    for (const m of uw.monsters) {
+      m.task = null;
+      m.path = [];
+    }
+    this.events.emit('log', { text: 'Hjertet er flyttet. Det banker lidt hurtigere end før.' });
+    return null;
   }
 
   /** "Den onde hånd": løft et monster og sæt det ned et andet sted. */

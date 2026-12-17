@@ -409,10 +409,65 @@ def pumpkin(stage):
     return img
 
 
-crops = Image.new("RGBA", (T * 10, T))
+def generic_crop(stage, leaf, leaf_d, fruit, kind):
+    img = new()
+    d = ImageDraw.Draw(img)
+    if stage == 0:
+        d.ellipse([11, 19, 21, 25], fill=hexc("#5e4127"))
+        d.point([(14, 21), (17, 22)], fill=hexc("#c9b27a"))
+        return img
+    L, LD = hexc(leaf), hexc(leaf_d)
+    base = 27
+    if kind == "clover":
+        n = [0, 3, 6, 9, 10][stage]
+        rng = random.Random(stage)
+        for k in range(n):
+            x, y = 6 + rng.randrange(0, 20), base - 4 - rng.randrange(0, 4 + stage * 2)
+            for dx, dy in [(0, 0), (3, 0), (1, -2)]:
+                d.ellipse([x + dx, y + dy, x + dx + 3, y + dy + 3], fill=L, outline=LD)
+        if stage == 4:
+            for x, y in [(9, 12), (19, 10), (14, 16)]:
+                d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=hexc(fruit))
+                d.point((x, y - 1), fill=hexc("#ffffff"))
+        return img
+    h = [0, 5, 9, 13, 14][stage]
+    d.ellipse([8, base - 2, 24, base + 2], fill=(0, 0, 0, 50))
+    for dx in (-4, 0, 4):
+        d.line([(16, base), (16 + dx, base - h + abs(dx))], fill=LD)
+        d.ellipse([16 + dx - 4, base - h + abs(dx) - 3, 16 + dx + 3, base - h + abs(dx) + 2], fill=L, outline=LD)
+    if stage == 4:
+        if kind == "pepper":
+            for x, y in [(10, 18), (21, 16), (15, 21)]:
+                d.polygon([(x, y), (x + 3, y), (x + 1, y + 7)], fill=hexc(fruit), outline=hexc("#7a1a10"))
+                d.point((x + 1, y - 1), fill=LD)
+        elif kind == "beet":
+            d.ellipse([10, 22, 22, 31], fill=hexc(fruit), outline=hexc("#3a0a18"))
+            d.point([(13, 25), (14, 24)], fill=hexc("#d04a6a"))
+        elif kind == "moon":
+            glow = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+            ImageDraw.Draw(glow).ellipse([2, 4, 30, 30], fill=(200, 220, 255, 70))
+            img = Image.alpha_composite(glow, img)
+            d = ImageDraw.Draw(img)
+            for x, y in [(10, 14), (21, 12), (16, 9)]:
+                d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=hexc(fruit))
+                d.point((x, y), fill=hexc("#ffffff"))
+            d.ellipse([11, 24, 21, 31], fill=hexc("#c8d0e8"), outline=hexc("#6a7090"))
+    return img
+
+
+EXTRA_CROPS = [
+    lambda s_: generic_crop(s_, "#5fa04a", "#2f5a22", "#f2f0e8", "clover"),
+    lambda s_: generic_crop(s_, "#4f8a35", "#2f5a22", "#d9301f", "pepper"),
+    lambda s_: generic_crop(s_, "#4a7a3a", "#2a3f20", "#8a1a3a", "beet"),
+    lambda s_: generic_crop(s_, "#7a9ac8", "#3a4a6a", "#e8f0ff", "moon"),
+]
+crops = Image.new("RGBA", (T * 5 * (2 + len(EXTRA_CROPS)), T))
 for s in range(5):
     crops.paste(crop(s), (s * T, 0))
     crops.paste(pumpkin(s), ((s + 5) * T, 0))
+    for k, fn in enumerate(EXTRA_CROPS):
+        im = fn(s)
+        crops.paste(im, ((s + 10 + k * 5) * T, 0), im)
 crops.save(OUT / "crops.png")
 
 
@@ -1075,6 +1130,67 @@ def barrel_t():
     return img
 
 
+def board():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    d.ellipse([5, PH - 6, 27, PH - 1], fill=(0, 0, 0, 70))
+    d.rectangle([6, PH - 30, 8, PH - 2], fill=hexc("#5a3d22"))
+    d.rectangle([23, PH - 30, 25, PH - 2], fill=hexc("#5a3d22"))
+    d.rectangle([3, PH - 40, 28, PH - 18], fill=hexc("#8a5a33"), outline=hexc("#3a2615"))
+    d.polygon([(1, PH - 40), (30, PH - 40), (16, PH - 47)], fill=hexc("#6b4a2b"))
+    for x, y, c in [(6, PH - 37, "#f4efe2"), (15, PH - 36, "#e8dcc0"), (8, PH - 28, "#efe3c8"), (18, PH - 27, "#f4efe2")]:
+        d.rectangle([x, y, x + 7, y + 7], fill=hexc(c))
+        d.line([(x + 1, y + 2), (x + 5, y + 2)], fill=hexc("#8a7f6a"))
+        d.point((x + 3, y), fill=hexc("#c0392b"))
+    return img
+
+
+def mill_ruin():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    d.ellipse([2, PH - 8, 30, PH - 1], fill=(0, 0, 0, 80))
+    d.polygon([(6, PH - 2), (9, PH - 34), (23, PH - 34), (26, PH - 2)], fill=hexc("#8a8580"), outline=hexc("#4a4642"))
+    for y in range(PH - 30, PH - 2, 5):
+        d.line([(8, y), (24, y)], fill=hexc("#6b6762"))
+    d.rectangle([13, PH - 12, 19, PH - 2], fill=hexc("#2b2420"))
+    d.polygon([(8, PH - 34), (16, PH - 44), (24, PH - 34)], fill=hexc("#5a3d22"))
+    d.line([(16, PH - 38), (3, PH - 52)], fill=hexc("#6b4a2b"), width=2)  # knækket vinge
+    d.line([(16, PH - 38), (29, PH - 47)], fill=hexc("#6b4a2b"), width=2)
+    d.line([(16, PH - 38), (22, PH - 30)], fill=hexc("#6b4a2b"), width=2)
+    return img
+
+
+def coop():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    d.ellipse([1, PH - 7, 31, PH - 1], fill=(0, 0, 0, 80))
+    d.rectangle([3, PH - 22, 28, PH - 3], fill=hexc("#b8432f"), outline=hexc("#5a2218"))
+    for x in range(5, 28, 4):
+        d.line([(x, PH - 21), (x, PH - 4)], fill=hexc("#a0382a"))
+    d.polygon([(0, PH - 22), (31, PH - 22), (16, PH - 34)], fill=hexc("#6b4a2b"), outline=hexc("#3a2615"))
+    d.rectangle([12, PH - 12, 19, PH - 3], fill=hexc("#2b1d10"))
+    d.line([(9, PH - 3), (22, PH - 8)], fill=hexc("#c9a87a"), width=2)
+    d.ellipse([22, PH - 9, 28, PH - 3], fill=hexc("#f4efe2"))  # høne
+    d.point([(27, PH - 8)], fill=hexc("#d98a2b"))
+    d.point([(25, PH - 10)], fill=hexc("#c0392b"))
+    return img
+
+
+def hive():
+    img = prop_canvas()
+    d = ImageDraw.Draw(img)
+    d.ellipse([6, PH - 6, 26, PH - 1], fill=(0, 0, 0, 80))
+    d.rectangle([8, PH - 8, 24, PH - 3], fill=hexc("#5a3d22"))
+    for k, y in enumerate([PH - 14, PH - 20, PH - 26]):
+        w = 9 - k
+        d.rounded_rectangle([16 - w, y, 16 + w, y + 6], radius=3, fill=hexc("#d9b85c"), outline=hexc("#8f7330"))
+    d.ellipse([14, PH - 13, 18, PH - 10], fill=hexc("#2b1d10"))
+    for x, y in [(6, PH - 30), (26, PH - 24), (22, PH - 34)]:
+        d.point([(x, y), (x + 1, y)], fill=hexc("#1f1712"))
+        d.point((x, y - 1), fill=hexc("#f2d14b"))
+    return img
+
+
 GRASS = [hexc(c)[:3] for c in ["#5b8c3a", "#6fa347", "#4a7530", "#66993f", "#7bb251"]]
 PATH = [hexc(c)[:3] for c in ["#a07a4c", "#b58d5b", "#87643c", "#94703f", "#c2a27a", "#6e5030"]]
 
@@ -1082,6 +1198,7 @@ PROPS = [
     tall_tree(0), tall_tree(1), tall_lamp(), tall_well(), tall_stall(),
     bush_t(), barrel_t(), strip_ground(hay, GRASS),
     strip_ground(stone, GRASS), strip_ground(anvil, PATH), strip_ground(fence, GRASS),
+    board(), mill_ruin(), coop(), hive(),
 ]
 ps = Image.new("RGBA", (T * len(PROPS), PH))
 for i, im in enumerate(PROPS):

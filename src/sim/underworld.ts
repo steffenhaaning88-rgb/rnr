@@ -120,6 +120,8 @@ export interface UnderworldState {
   traps: Trap[];
   heroes: Hero[];
   nextUid: number;
+  /** Kælderen er i dvale til og med dagen før denne. */
+  dormantUntil?: number;
 }
 
 export interface UwContext {
@@ -132,6 +134,8 @@ export interface UwContext {
   log: (text: string) => void;
   suspicion: (amount: number, reason: string) => void;
   stat: (name: string, n?: number) => void;
+  /** Er kælderen i dvale (ingen arbejde, kun spisning)? */
+  dormant: () => boolean;
 }
 
 export const idx = (x: number, y: number) => y * UW_W + x;
@@ -417,7 +421,15 @@ function chooseTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
     const stand = standNextTo(prev, heartCell(uw));
     if (stand !== null) return go('eat', heartCell(uw), stand, 10);
   }
-  if (m.striking) return;
+  if (m.striking || ctx.dormant()) {
+    // I dvale eller strejke: slentr lidt rundt ved hjertet.
+    if (ctx.rng.chance(0.3)) {
+      const near: number[] = [];
+      for (let i = 0; i < uw.cells.length; i++) if (prev[i] !== -2 && dist(i, m.cell) <= 3) near.push(i);
+      if (near.length) go('wander', -1, near[Math.floor(ctx.rng.next() * near.length)], 60);
+    }
+    return;
+  }
 
   for (const job of def.jobs) {
     if (job === 'harvest') {

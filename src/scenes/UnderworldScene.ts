@@ -306,7 +306,7 @@ export class UnderworldScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const s = this.session;
     const dt = dtMs / 1000;
-    s.help = `G grav · K svamp · B kolbe · J celle · T/V/U/F fælder · X fjern · M fugt · H hjælp   ·   ${this.tool === 'none' ? 'Den onde hånd' : TOOL_NAME[this.tool]}`;
+    s.help = `Værktøj: ${this.tool === 'none' ? 'den onde hånd' : TOOL_NAME[this.tool]}   ·   Tab: oversigt · H: hjælp (alle taster)`;
 
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(

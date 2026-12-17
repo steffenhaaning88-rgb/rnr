@@ -267,7 +267,7 @@ export class SurfaceScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const dt = dtMs / 1000;
     const s = this.session;
-    s.help = 'WASD: gå   E: handling   Q: skift frø   Tab: mistanke   P: pause   1/2/3: tid   H: hjælp';
+    s.help = 'E: handling · Q: frø · Tab: oversigt · H: hjælp';
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(
         this.player, this.keys, dt, PLAYER_SPEED, this.facing,

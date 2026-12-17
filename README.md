@@ -25,7 +25,7 @@ npm run build    # bygger til dist/
 
 ## Styring
 
-**Overalt:** WASD/piletaster: gå · E/mellemrum: handling · Tab: hvorfor mistanke? · P: pause · 1/2/3: tidshastighed · H: hjælp · N: lyd
+**Overalt:** WASD/piletaster: gå · E/mellemrum: handling · Tab: oversigt (lager, monstre, mistanke, mål) · P: pause · 1/2/3: tidshastighed · H: hjælp · N: lyd
 
 Menuer vælges med piletaster + E, tal 1–9, mus eller touch. Esc lukker.
 
@@ -48,7 +48,7 @@ Uden værktøj: klik et monster op og sæt det ned et andet sted.
 
 ## Styring
 
-**Overalt:** WASD/piletaster: gå · E/mellemrum: handling · Tab: hvorfor mistanke? · P: pause · 1/2/3: tidshastighed · F9: nyt spil
+**Overalt:** WASD/piletaster: gå · E/mellemrum: handling · Tab: oversigt (lager, monstre, mistanke, mål) · P: pause · 1/2/3: tidshastighed · F9: nyt spil
 
 **På overfladen:** Q: skift frø (kartoffel/græskar) · F ved Henrik: giv et græskar · F ved Astrid: køb et falsk rygte · F ved Lille Ida: giv slik, så hun går hjem.
 Pas på at gå ned i lemmen, mens Lille Ida (om dagen) eller Kaptajn Vagn (om natten, ved mistanke over 25) ser dig.

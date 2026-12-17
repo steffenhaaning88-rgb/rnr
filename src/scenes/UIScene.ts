@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { isMuted, setMusic, sfx, toggleMute } from '../audio';
-import { formatTime, Phase } from '../sim/clock';
-import { CROPS } from '../sim/items';
+import { formatTime } from '../sim/clock';
+import { CROPS, ITEMS } from '../sim/items';
 import { season, seasonName } from '../sim/farm';
 import { currentGoal } from '../sim/goals';
 import { partyDescription } from '../sim/raids';
@@ -10,14 +10,9 @@ import { getSession, MenuOption, Session, SPEEDS } from './shared';
 
 const W = 960, H = 540;
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: '#f3ead7' };
-const PHASE_NAME: Record<Phase, string> = { day: 'Dag', dusk: 'Skumring', night: 'Nat' };
 const TASK_NAME: Record<string, string> = {
   dig: 'graver', harvest: 'høster', tend: 'passer svampe', eat: 'spiser', wander: 'slentrer', craft: 'destillerer',
   fight: 'KÆMPER', bind: 'binder en helt',
-};
-const SHORT: Record<string, string> = {
-  potato: 'Kartofler', pumpkin: 'Græskar', mushroom: 'Svampe', sleepcap: 'Søvnsvampe', crystal: 'Krystaller',
-  compost: 'Kompost', elixir_1: 'Eliksir(S)', elixir_2: 'Eliksir(G)', elixir_3: 'Eliksir(O)', gear: 'Heltevåben',
 };
 
 /** Mørke ud fra klokken: 0 = fuldt dagslys. */
@@ -38,18 +33,14 @@ export class UIScene extends Phaser.Scene {
   private session!: Session;
   private carry = 0;
   private hudBg!: Phaser.GameObjects.Rectangle;
-  private goalBg!: Phaser.GameObjects.Rectangle;
   private goalText!: Phaser.GameObjects.Text;
   private raidWarn!: Phaser.GameObjects.Text;
   private dark!: Phaser.GameObjects.Rectangle;
   private hud!: Phaser.GameObjects.Text;
   private bar!: Phaser.GameObjects.Graphics;
   private suspLabel!: Phaser.GameObjects.Text;
-  private reasons!: Phaser.GameObjects.Text;
-  private reasonsBg!: Phaser.GameObjects.Rectangle;
   private hint!: Phaser.GameObjects.Text;
   private help!: Phaser.GameObjects.Text;
-  private monsterBg!: Phaser.GameObjects.Rectangle;
   private monsterList!: Phaser.GameObjects.Text;
   private dialog!: Phaser.GameObjects.Container;
   private dialogName!: Phaser.GameObjects.Text;
@@ -67,6 +58,8 @@ export class UIScene extends Phaser.Scene {
   private menuOptions: MenuOption[] = [];
   private menuSel = 0;
   private dialogQueue: Array<[string, string]> = [];
+  private overview!: Phaser.GameObjects.Container;
+  private ovCols: Phaser.GameObjects.Text[] = [];
   private gameOver!: Phaser.GameObjects.Container;
 
   constructor() {
@@ -82,23 +75,30 @@ export class UIScene extends Phaser.Scene {
       this.lightPool.push(this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false));
     }
 
-    this.hudBg = this.add.rectangle(12, 12, 400, 58, 0x000000, 0.45).setOrigin(0);
-    this.hud = this.add.text(24, 20, '', { ...FONT, wordWrap: { width: 380 } });
+    // Kompakt HUD: tid og guld øverst til venstre, mistanke og mål øverst til højre.
+    // Alt det detaljerede (lager, monstre, årsager, mål) ligger i oversigten (Tab).
+    this.hudBg = this.add.rectangle(12, 12, 400, 50, 0x000000, 0.45).setOrigin(0);
+    this.hud = this.add.text(22, 18, '', { ...FONT, fontSize: '14px', lineSpacing: 3 });
     this.raidWarn = this.add
       .text(12, 80, '', { ...FONT, fontSize: '13px', color: '#ffd0c0', backgroundColor: '#5a1414dd', padding: { x: 10, y: 4 } })
       .setOrigin(0, 0);
 
-    this.add.rectangle(W - 352, 12, 340, 58, 0x000000, 0.45).setOrigin(0);
-    this.suspLabel = this.add.text(W - 340, 18, '', { ...FONT, fontSize: '14px' });
+    this.add.rectangle(W - 272, 12, 260, 50, 0x000000, 0.45).setOrigin(0);
     this.bar = this.add.graphics();
+    this.suspLabel = this.add.text(W - 142, 27, '', { ...FONT, fontSize: '13px', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
+    this.goalText = this.add.text(W - 262, 44, '', { ...FONT, fontSize: '12px', color: '#d8f0b0' });
 
-    this.goalBg = this.add.rectangle(W - 352, 76, 340, 40, 0x1d2a14, 0.75).setOrigin(0);
-    this.goalText = this.add.text(W - 342, 82, '', { ...FONT, fontSize: '12px', color: '#d8f0b0', wordWrap: { width: 320 }, lineSpacing: 2 });
-    this.reasonsBg = this.add.rectangle(W - 352, 76, 340, 150, 0x000000, 0.6).setOrigin(0).setVisible(false);
-    this.reasons = this.add.text(W - 340, 84, '', { ...FONT, fontSize: '13px', wordWrap: { width: 316 } }).setVisible(false);
+    // Advarsler (kun når noget er galt): sultne, strejkende eller bevidstløse monstre.
+    this.monsterList = this.add
+      .text(12, 70, '', { ...FONT, fontSize: '13px', color: '#ffd0a0', backgroundColor: '#3a1a10cc', padding: { x: 10, y: 4 } })
+      .setVisible(false);
 
-    this.monsterBg = this.add.rectangle(12, 100, 360, 40, 0x000000, 0.45).setOrigin(0).setVisible(false);
-    this.monsterList = this.add.text(22, 108, '', { ...FONT, fontSize: '12px', lineSpacing: 2 }).setVisible(false);
+    // Oversigten (Tab)
+    const ob = this.add.rectangle(0, 0, 900, 430, 0x14100d, 0.95).setOrigin(0).setStrokeStyle(3, 0xc9a87a);
+    const col = (x: number) => this.add.text(x, 18, '', { ...FONT, fontSize: '13px', lineSpacing: 3, wordWrap: { width: 270 } });
+    this.ovCols = [col(20), col(310), col(600)];
+    const ovClose = this.add.text(880, 410, 'Tab: luk', { ...FONT, fontSize: '11px', color: '#8a7f6a' }).setOrigin(1, 1);
+    this.overview = this.add.container(30, 56, [ob, ...this.ovCols, ovClose]).setVisible(false).setDepth(8500);
 
     this.hint = this.add
       .text(W / 2, H - 70, '', { ...FONT, backgroundColor: '#000000aa', padding: { x: 10, y: 5 } })
@@ -113,11 +113,7 @@ export class UIScene extends Phaser.Scene {
     this.dialog = this.add.container(100, H - 190, [box, this.dialogName, this.dialogText, this.dialogMore]).setVisible(false);
 
     const kb = this.input.keyboard!;
-    kb.on('keydown-TAB', () => {
-      const v = !this.reasons.visible;
-      this.reasons.setVisible(v);
-      this.reasonsBg.setVisible(v);
-    });
+    kb.on('keydown-TAB', () => this.overview.setVisible(!this.overview.visible));
     kb.on('keydown-P', () => (s.paused = !s.paused));
     kb.on('keydown-ONE', () => !this.menuBox.visible && (s.speed = 0));
     kb.on('keydown-TWO', () => !this.menuBox.visible && (s.speed = 1));
@@ -402,6 +398,43 @@ export class UIScene extends Phaser.Scene {
     this.dialog.on('pointerdown', () => this.closeDialog());
   }
 
+  /** Oversigten: lager, monstre, mistanke og mål. */
+  private fillOverview(): void {
+    const g = this.session.sim;
+    const st = g.state;
+    const goods = Object.entries(st.inventory)
+      .filter(([k, n]) => n > 0 && ITEMS[k])
+      .map(([k, n]) => `  ${ITEMS[k].name}: ${n}`);
+    this.ovCols[0].setText(
+      [
+        'LAGER',
+        ...(goods.length ? goods : ['  (tomt)']),
+        '',
+        `Skat om ${7 - (st.clock.day % 7)} dage: ${g.taxDue()} guld`,
+        `Frø: ${CROPS[st.seed_choice].name} (Q skifter)`,
+        `Gården: ${[st.farm.coop && 'hønsehus', st.farm.hive && 'bistade', st.farm.sprinkler && 'vanding'].filter(Boolean).join(', ') || '–'}`,
+      ].join('\n'),
+    );
+    const mons = st.underworld.monsters.map((m) => {
+      const what = m.ko ? 'BEVIDSTLØS' : m.striking ? 'STREJKER' : m.task?.stage === 'return' ? 'bærer hjem' : m.task ? TASK_NAME[m.task.type] : 'venter';
+      return `  ${m.name} (${MONSTERS[m.kind].name}${m.weapon ? ', bevæbnet' : ''})\n     ${what} · sult ${Math.round(m.hunger)} · humør ${Math.round(m.mood)}`;
+    });
+    this.ovCols[1].setText(['MONSTRE', ...(mons.length ? mons : ['  (ingen)'])].join('\n'));
+    const last = st.suspicion.history.slice(-6).reverse();
+    const goal = currentGoal(st);
+    this.ovCols[2].setText(
+      [
+        `MISTANKE ${st.suspicion.value.toFixed(0)}/100`,
+        '25: dyrere frø · 50: inspektion',
+        '75: paladiner · 100: tabt',
+        ...last.map((c) => `  ${c.amount > 0 ? '+' : ''}${c.amount} ${c.reason}`),
+        '',
+        'MÅL',
+        goal ? `  ${goal.text}\n  ${goal.hint}` : '  Alle mål er klaret!',
+      ].join('\n'),
+    );
+  }
+
   private showGameOver(): void {
     const st = this.session.sim.state;
     (this.gameOver.getData('text') as Phaser.GameObjects.Text).setText(
@@ -507,72 +540,45 @@ export class UIScene extends Phaser.Scene {
     });
 
     const speed = (s.paused ? ' (PAUSE)' : SPEEDS[s.speed] > 10 ? ` ×${SPEEDS[s.speed] / 10}` : '') + (isMuted() ? ' [lyd fra]' : '');
-    const goods = Object.entries(st.inventory)
-      .filter(([k, n]) => n > 0 && SHORT[k])
-      .map(([k, n]) => `${SHORT[k]} ${n}`)
-      .join('  ');
+    const weather = st.weather === 'rain' ? (season(st.clock.day) === 3 ? ' · sne' : ' · regn') : '';
     this.hud.setText(
-      `${formatTime(st.clock)} · ${seasonName(st.clock.day)} · ${PHASE_NAME[g.phase]}${st.weather === 'rain' ? (season(st.clock.day) === 3 ? ' · Sne' : ' · Regn') : ''}${under ? ' · Kælderen' : ''}${speed}\n` +
-        `Guld ${st.gold} (skat om ${7 - (st.clock.day % 7)} d: ${g.taxDue()})  Omdømme ${Math.floor(st.reputation)}\nFrø: ${CROPS[st.seed_choice].name}  ${goods}`,
+      `Dag ${st.clock.day} · ${formatTime(st.clock).split(' · ')[1]} · ${seasonName(st.clock.day)}${weather}${speed}\n` +
+        `${st.gold} guld · omdømme ${Math.floor(st.reputation)}${under ? '' : ` · frø: ${CROPS[st.seed_choice].name.toLowerCase()}`}`,
     );
-    this.hudBg.setSize(400, this.hud.height + 16);
+    this.hudBg.setSize(Math.max(260, this.hud.width + 22), this.hud.height + 14);
 
     const pend = st.raid.pending;
     if (st.raid.active) this.raidWarn.setText('⚔ ANGREB! Eventyrere i kælderen').setVisible(true);
     else if (pend?.known) {
-      const when = pend.day === st.clock.day ? 'I NAT kl. 23' : pend.day === st.clock.day + 1 ? 'i morgen nat kl. 23' : `nat til dag ${pend.day + 1}`;
-      this.raidWarn.setText(`⚔ Rygte: ${partyDescription(pend.party)} kommer ${when}`).setVisible(true);
+      const when = pend.day === st.clock.day ? 'I NAT kl. 23' : pend.day === st.clock.day + 1 ? 'i morgen nat' : `nat til dag ${pend.day + 1}`;
+      this.raidWarn.setText(`⚔ ${partyDescription(pend.party)} kommer ${when}`).setVisible(true);
     } else this.raidWarn.setVisible(false);
     this.raidWarn.setY(this.hudBg.y + this.hudBg.height + 6);
     const belowHud = this.raidWarn.visible ? this.raidWarn.y + this.raidWarn.height + 6 : this.hudBg.y + this.hudBg.height + 6;
 
+    // Mistanke: bjælke med tallet indeni.
     const v = st.suspicion.value;
-    this.suspLabel.setText(`Mistanke ${v.toFixed(0)}/100   (Tab: hvorfor?)`);
-    const x = W - 340, y = 44, w = 316, h = 14;
+    const x = W - 262, y = 19, w = 240, h = 16;
     this.bar.clear();
     this.bar.fillStyle(0x000000, 0.6).fillRect(x, y, w, h);
     this.bar.fillStyle(v >= 50 ? 0xc0392b : v >= 25 ? 0xd98a2b : 0x8fae4a, 1).fillRect(x, y, (w * v) / 100, h);
-    this.bar.lineStyle(2, 0xf3ead7, 0.6);
-    for (const t of [25, 50, 75]) this.bar.lineBetween(x + (w * t) / 100, y - 2, x + (w * t) / 100, y + h + 2);
-
-    if (this.reasons.visible) {
-      const last = st.suspicion.history.slice(-7).reverse();
-      this.reasons.setText(
-        last.length
-          ? last.map((c) => `Dag ${c.day}: ${c.amount > 0 ? '+' : ''}${c.amount}  ${c.reason}`).join('\n')
-          : 'Ingen mistanke endnu. Bliv ved med det.',
-      );
-    }
-
-    // Monsterlisten vises i kælderen.
-    this.monsterBg.setVisible(under);
-    this.monsterList.setVisible(under);
-    if (under) {
-      const lines = st.underworld.monsters.map((m) => {
-        const what = m.striking
-          ? 'STREJKER'
-          : m.task?.stage === 'return'
-            ? 'bærer svamp hjem'
-            : m.task
-              ? TASK_NAME[m.task.type]
-              : 'venter';
-        const hungry = m.hunger >= 90 ? ' (SULTER)' : m.hunger >= 60 ? ' (sulten)' : '';
-        const ko = m.ko ? 'BEVIDSTLØS' : what;
-        return `${m.name} (${MONSTERS[m.kind].name}) · ${ko} · sult ${m.hunger}${hungry} · humør ${m.mood}`;
-      });
-      this.monsterList.setText(lines.join('\n'));
-      this.monsterBg.setPosition(12, belowHud).setSize(460, this.monsterList.height + 16);
-      this.monsterList.setPosition(22, this.monsterBg.y + 8);
-    }
+    this.bar.lineStyle(1, 0xf3ead7, 0.5);
+    for (const t of [25, 50, 75]) this.bar.lineBetween(x + (w * t) / 100, y, x + (w * t) / 100, y + h);
+    this.suspLabel.setText(`Mistanke ${v.toFixed(0)}`);
 
     const goal = currentGoal(st);
-    const showGoal = !!goal && !this.reasons.visible;
-    this.goalBg.setVisible(showGoal);
-    this.goalText.setVisible(showGoal);
-    if (goal) {
-      this.goalText.setText(`Mål: ${goal.text}\n${goal.hint}`);
-      this.goalBg.setSize(340, this.goalText.height + 12);
-    }
+    const gt = goal ? `Mål: ${goal.text}` : '';
+    this.goalText.setText(gt.length > 38 ? gt.slice(0, 37) + '…' : gt);
+
+    // Advarsler om monstre – kun når der er noget galt.
+    const alerts = st.underworld.monsters
+      .filter((m) => m.ko || m.striking || m.hunger >= 90)
+      .map((m) => `${m.name} ${m.ko ? 'er bevidstløs' : m.striking ? 'strejker' : 'sulter'}`);
+    const showAlerts = under && alerts.length > 0;
+    this.monsterList.setVisible(showAlerts);
+    if (showAlerts) this.monsterList.setText(`⚠ ${alerts.slice(0, 3).join(' · ')}${alerts.length > 3 ? ` (+${alerts.length - 3})` : ''}`).setY(belowHud);
+
+    if (this.overview.visible) this.fillOverview();
 
     for (const b of this.touchButtons) {
       const show = !b.onlyUnder || under;

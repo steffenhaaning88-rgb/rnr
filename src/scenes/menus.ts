@@ -260,6 +260,8 @@ export function heartMenu(s: Session, startMove: () => void): void {
       run: () => ok(s, g.upgradeHeart()),
     },
   ];
+  const bud = g.sporeBudStatus();
+  options.push({ label: bud.text, disabled: !bud.ok, run: () => ok(s, g.buySporeBud()) });
   if (g.allFloors().length > 1) options.push({ label: 'Kald et monster hertil fra en anden etage', run: () => summonMenu(s) });
   if (g.floor > 0) {
     s.menu('Hjertesplinten', options, 'En splint af hjertet, der banker svagt. Her spiser monstrene på denne etage.');

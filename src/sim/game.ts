@@ -13,7 +13,7 @@ import { changeSuspicion, clamp, SuspicionState } from './suspicion';
 import { addFriendship, isDormant, Order, perk, runCharity, updateOrders } from './village';
 import {
   benchAt, bfs, buildBench, buildJail, heartCell, Prisoner, isWalkable, ladderCell, migrateUnderworld, neighbors, setCell, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
-  UnderworldState, UwContext, newFloor, FLOOR_NAMES, UW_W,
+  UnderworldState, UwContext, newFloor, FLOOR_NAMES, UW_W, MONSTERS, fungusNeeded, fungusStats,
 } from './underworld';
 
 export { CROPS, ITEMS };
@@ -939,6 +939,32 @@ export class Game {
     Object.assign(m, { uid: here.nextUid++, cell: stand, from: stand, path: [], task: null, step: 1 });
     here.monsters.push(m);
     this.events.emit('log', { text: `${m.name} tramper ${from.depth && from.depth > (here.depth ?? 1) ? 'op' : 'ned'} ad trappen.` });
+    return null;
+  }
+
+  /** Sporeknop: dyrk en ny Myconid frem ved hjertet, når svampekammeret er stort nok. */
+  sporeBudStatus(): { ok: boolean; text: string } {
+    const uw = this.uw;
+    const a = MONSTERS.myconid.attractedBy!;
+    const count = uw.monsters.filter((m) => m.kind === 'myconid').length;
+    if (!(a.depths ?? [1]).includes(uw.depth ?? 1)) return { ok: false, text: 'Her er for varmt til svampevenner' };
+    if (count >= (a.max ?? 1)) return { ok: false, text: `Der er ${count} svampevenner på etagen – flere er der ikke plads til` };
+    const need = fungusNeeded(a, count);
+    const have = fungusStats(uw).cells;
+    if (have < need) return { ok: false, text: `Sporeknop: kræver ${need} svampefelter på etagen (har ${have})` };
+    return { ok: true, text: `Plant en sporeknop: ny svampeven (${balance.underworld.sporeBudCost} guld + 5 svampe)` };
+  }
+
+  buySporeBud(): string | null {
+    const st = this.sporeBudStatus();
+    if (!st.ok) return st.text;
+    const cost = balance.underworld.sporeBudCost;
+    if (this.state.gold < cost) return `Det koster ${cost} guld`;
+    if ((this.inv.mushroom ?? 0) < 5) return 'Sporeknoppen skal bruge 5 svampe at gro i';
+    this.state.gold -= cost;
+    this.inv.mushroom -= 5;
+    const m = spawn(this.uw, 'myconid', this.rng);
+    this.events.emit('log', { text: `Sporeknoppen ved hjertet springer ud: ${m.name} (Myconid) vralter ud i verden` });
     return null;
   }
 

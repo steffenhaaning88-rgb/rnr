@@ -62,12 +62,21 @@
       "depths": [
         1,
         3
+      ],
+      "max": 3,
+      "fungusSteps": [
+        6,
+        14,
+        24
       ]
     },
     "names": [
       "Morkel",
       "Sporegrethe",
-      "Paddehat"
+      "Paddehat",
+      "Kantarella",
+      "Rødhat Rasmus",
+      "Trøffel-Trine"
     ]
   },
   {

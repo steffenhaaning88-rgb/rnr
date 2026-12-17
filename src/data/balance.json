@@ -28,7 +28,8 @@
     "impCostStep": 40,
     "maxImps": 6,
     "moveHeartCost": 150,
-    "jailCost": 60
+    "jailCost": 60,
+    "sporeBudCost": 150
   },
   "raids": {
     "firstDay": 3,

@@ -122,3 +122,6 @@ H viser en hjælpeskærm med alle taster. N slår lyden fra/til.
   - *År og finale:* årsopgørelse ved hvert årsskifte (56 dage). I år 3 vågner Ur-porten: vælg Skyggernes Herre,
     Brobyggeren eller Det stille liv. De to første kalder korstoget frem – stop Broder Malthe for at vinde.
     Bagefter kan du spille videre eller starte **næste generation** med en arv fra den gamle gård.
+- **Flere svampevenner ✔** – op til 3 Myconider pr. etage (kælderen og Krystalgrotterne). Nr. 1, 2 og 3 kræver
+  6, 14 og 24 svampefelter. De kommer selv ved midnat, eller du kan plante en sporeknop ved hjertet
+  (150 guld + 5 svampe). Deres virkning lægger sig ikke oven i hinanden, så de spreder sig ud og passer hver sit kammer.

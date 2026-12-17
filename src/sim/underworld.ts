@@ -50,7 +50,13 @@ export interface MonsterDef {
   spores?: { radius: number; sleepMinutes: number; cooldown: number };
   aura?: { growth: number; radius: number; mutation: number };
   prefers?: { humidity: [number, number] };
-  attractedBy?: { fungusCells?: number; minHumidity?: number; dugCells?: number; stock?: Record<string, number>; depths?: number[] };
+  attractedBy?: {
+    fungusCells?: number; minHumidity?: number; dugCells?: number; stock?: Record<string, number>; depths?: number[];
+    /** Højst så mange pr. etage. */
+    max?: number;
+    /** Svampefelter, der kræves for nr. 1, 2, 3 … (erstatter fungusCells). */
+    fungusSteps?: number[];
+  };
   /** Arbejder og kæmper kun om natten. */
   nocturnal?: boolean;
   names: string[];
@@ -665,7 +671,11 @@ function chooseTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
       if (near.length) return go('wander', -1, near[Math.floor(ctx.rng.next() * near.length)], 30 + ctx.rng.next() * 60);
     }
     if (job === 'tend') {
-      const options = Object.keys(uw.mushrooms).map(Number).filter((i) => prev[i] !== -2 && !claimed(uw, 'tend', i));
+      // Flere svampevenner spreder sig: hver passer helst felter, som ingen anden af slagsen står ved.
+      const others = uw.monsters.filter((o) => o !== m && o.kind === m.kind && !o.ko).map((o) => o.task?.target ?? o.cell);
+      const all = Object.keys(uw.mushrooms).map(Number).filter((i) => prev[i] !== -2 && !claimed(uw, 'tend', i));
+      const free = all.filter((i) => others.every((o) => o < 0 || dist(o, i) > 4));
+      const options = free.length ? free : all;
       if (options.length) {
         const t = options[Math.floor(ctx.rng.next() * options.length)];
         return go('tend', t, t, def.tendMinutes ?? 120);
@@ -936,9 +946,11 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
   if (hour === 0) {
     for (const def of Object.values(MONSTERS)) {
       const a = def.attractedBy;
-      if (!a || uw.monsters.some((m) => m.kind === def.id)) continue;
+      if (!a) continue;
+      const count = uw.monsters.filter((m) => m.kind === def.id).length;
+      if (count >= (a.max ?? 1)) continue;
       if (!(a.depths ?? [1]).includes(uw.depth ?? 1)) continue;
-      const why = attracted(uw, a, ctx.inv());
+      const why = attracted(uw, a, ctx.inv(), count);
       if (why) {
         const m = spawn(uw, def.id, ctx.rng);
         ctx.log(`${m.name} (${def.name}) er kravlet op gennem hjertets portal, lokket af ${why}.`);
@@ -947,11 +959,16 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
   }
 }
 
+/** Hvor mange svampefelter kræves, før monster nr. count+1 af denne slags kommer? */
+export function fungusNeeded(a: NonNullable<MonsterDef['attractedBy']>, count: number): number {
+  return a.fungusSteps?.[count] ?? (a.fungusCells ?? 0) * (count + 1);
+}
+
 /** Opfylder kælderen et monsters krav? Returnerer en beskrivelse af lokkemaden, ellers null. */
-function attracted(uw: UnderworldState, a: NonNullable<MonsterDef['attractedBy']>, inv: Record<string, number>): string | null {
+function attracted(uw: UnderworldState, a: NonNullable<MonsterDef['attractedBy']>, inv: Record<string, number>, count = 0): string | null {
   if (a.fungusCells !== undefined) {
     const f = fungusStats(uw);
-    if (f.cells < a.fungusCells || f.humidity < (a.minHumidity ?? 0)) return null;
+    if (f.cells < fungusNeeded(a, count) || f.humidity < (a.minHumidity ?? 0)) return null;
     return 'det fugtige svampekammer';
   }
   if (a.dugCells !== undefined) {

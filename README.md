@@ -128,3 +128,5 @@ H viser en hjælpeskærm med alle taster. N slår lyden fra/til.
 - **Hjælp i spillet ✔** – E ved et monster: "Hvordan har du det?" forklarer, hvorfor det strejker, sulter eller
   er sur (tomt lager, manglende løn, for tørt/varmt, kan ikke nå hjertet …) og hvad du kan gøre. H åbner en
   håndbog om monstre, mistanke, svampe og eliksirer, helte, hjertet og etagerne, gården og byen.
+- **Hurtig transport ✔** – R i kælderen (eller "Op"-knappen på touch) går direkte op til gården fra hvor som helst,
+  også fra de dybe etager. Når du kommer ned igen, bringer R ved stigen dig tilbage til det sted, du var.

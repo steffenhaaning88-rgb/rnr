@@ -32,6 +32,7 @@ const CELL_NAME: Record<Cell, string> = {
 };
 /** Klippens farve på hver etage. */
 const FLOOR_TINT = [0xffffff, 0xffb8a0, 0xa8d0ff];
+const FLOOR_LABEL = ['kælderen', 'Glødehulerne', 'Krystalgrotterne'];
 
 type Tool = 'none' | 'dig' | 'fungus' | 'bench' | 'spore' | 'vine' | 'honey' | 'pit' | 'jail' | 'remove' | 'heart';
 const TOOL_NAME: Record<Tool, string> = {
@@ -127,6 +128,52 @@ export class UnderworldScene extends Phaser.Scene {
   }
 
   private cameFromBelow = false;
+  /** Hvor spilleren stod, da R sendte ham op til gården. */
+  private returnSpot: { floor: number; x: number; y: number } | null = null;
+
+  /**
+   * R: hurtig transport. Står man ved stigen i kælderen og har en gemt plads, går man tilbage dertil.
+   * Ellers går man direkte op til gården – fra hvor som helst, også fra de dybe etager.
+   */
+  private quickTravel(): void {
+    const g = this.session.sim;
+    const cam = this.cameras.main;
+    const here = standingCell(this.player);
+    const nearLadder = g.floor === 0 && Math.abs(here.tx - LADDER.tx) + Math.abs(here.ty - LADDER.ty) <= 3;
+    if (nearLadder && this.returnSpot) {
+      const spot = this.returnSpot;
+      this.returnSpot = null;
+      sfx('door');
+      cam.fadeOut(200, 0, 0, 0);
+      cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+        if (spot.floor !== g.floor) {
+          this.cameFromBelow = false;
+          this.switchFloor(() => {
+            g.floor = spot.floor;
+          });
+        } else cam.fadeIn(250);
+        this.player.setPosition(spot.x, spot.y);
+      });
+      return;
+    }
+    if (g.state.raid.active) {
+      this.session.toast('Ikke nu – der er eventyrere i kælderen!');
+      return;
+    }
+    this.returnSpot = { floor: g.floor, x: this.player.x, y: this.player.y };
+    sfx('door');
+    cam.fadeOut(250, 0, 0, 0);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      if (g.floor !== 0) {
+        this.cameFromBelow = true;
+        this.switchFloor(() => {
+          g.floor = 0;
+        });
+      }
+      this.scene.sleep();
+      this.scene.wake('Surface');
+    });
+  }
 
   create(): void {
     this.session = getSession(this);
@@ -172,6 +219,7 @@ export class UnderworldScene extends Phaser.Scene {
     on('J', toggle('jail'));
     on('X', toggle('remove'));
     on('ESC', () => this.setTool('none'));
+    on('R', () => !this.session.dialogOpen && this.quickTravel());
     on('M', () => {
       this.showHumidity = !this.showHumidity;
       this.humidityLayer.setVisible(this.showHumidity);
@@ -192,6 +240,7 @@ export class UnderworldScene extends Phaser.Scene {
         this.session.toast(`Værktøj: ${this.tool === 'none' ? 'Den onde hånd' : TOOL_NAME[this.tool]}`);
       }
       if (k === 'M') kb.emit('keydown-M');
+      if (k === 'R') this.quickTravel();
     });
     this.input.on('pointerup', () => (this.paintAdd = null));
 
@@ -201,6 +250,7 @@ export class UnderworldScene extends Phaser.Scene {
       this.facing = 'down';
       this.wantInteract = false;
       this.cameras.main.fadeIn(300);
+      if (this.returnSpot) this.session.toast(`R: tilbage til hvor du var (${FLOOR_LABEL[this.returnSpot.floor]})`);
     });
     this.events.on(Phaser.Scenes.Events.SLEEP, () => this.setTool('none'));
 
@@ -345,7 +395,7 @@ export class UnderworldScene extends Phaser.Scene {
   update(_t: number, dtMs: number): void {
     const s = this.session;
     const dt = dtMs / 1000;
-    s.help = `Værktøj: ${this.tool === 'none' ? 'den onde hånd' : TOOL_NAME[this.tool]}   ·   Tab: oversigt · H: håndbog`;
+    s.help = `Værktøj: ${this.tool === 'none' ? 'den onde hånd' : TOOL_NAME[this.tool]}   ·   ${this.returnSpot && this.session.sim.floor === 0 && Math.abs(standingCell(this.player).tx - LADDER.tx) + Math.abs(standingCell(this.player).ty - LADDER.ty) <= 3 ? 'R: tilbage til hvor du var' : 'R: op til gården'} · H: håndbog`;
 
     if (!s.paused && !s.dialogOpen) {
       this.facing = movePlayer(

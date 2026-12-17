@@ -260,7 +260,7 @@ export class UIScene extends Phaser.Scene {
         '          E ved en person: snak, gaver (de har hver deres smag), særlige muligheder',
         '          Pas på: Lille Ida (dag) og Kaptajn Vagn (nat, ved mistanke 25+) ser dig ved lemmen',
         '',
-        'KÆLDEREN  G: grav · K: svampekammer · B: destillerkolbe · J: fangecelle · M: fugt',
+        'KÆLDEREN  G: grav · K: svampekammer · B: destillerkolbe · J: fangecelle · M: fugt · R: op til gården',
         '          Fælder: T spore-mine · V slyngplante · U honninggulv · F faldlem · X: fjern',
         '          E ved hjertet: imps, dvale, velgørenhed, flyt hjertet',
         '          E ved et monster: ros det eller spørg, hvordan det har det',
@@ -435,6 +435,7 @@ export class UIScene extends Phaser.Scene {
     button(W - 170, H - 170, 30, 'Q\nfrø', 'Q');
     button(W - 80, H - 230, 34, 'Værk-\ntøj', 'TOOL', true);
     button(W - 170, H - 250, 28, 'Fugt', 'M', true);
+    button(W - 80, H - 320, 28, 'Op', 'R', true);
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (Math.hypot(p.x - jx, p.y - jy) < jr + 30 && stickId === null) stickId = p.id;

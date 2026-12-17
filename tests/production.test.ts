@@ -27,6 +27,10 @@ describe('produktion', () => {
     g.cycleRecipe(cell);
     expect(benchAt(g.state.underworld, cell)!.recipe).toBe('impweapon');
     g.cycleRecipe(cell);
+    expect(benchAt(g.state.underworld, cell)!.recipe).toBe('forge');
+    g.cycleRecipe(cell);
+    expect(benchAt(g.state.underworld, cell)!.recipe).toBe('firebrew');
+    g.cycleRecipe(cell);
     expect(benchAt(g.state.underworld, cell)!.recipe).toBeNull();
   });
 

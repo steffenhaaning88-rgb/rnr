@@ -14,3 +14,5 @@
 13 shadow
 14 trap_honey
 15 trap_pit
+16 lava
+17 stairs

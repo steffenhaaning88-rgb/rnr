@@ -167,5 +167,21 @@
     "ransomSuspicion": 5,
     "releaseSuspicion": 1,
     "dailySuspicion": 1
+  },
+  "heart": {
+    "levels": [
+      {
+        "cost": 0,
+        "maxImps": 6
+      },
+      {
+        "cost": 600,
+        "maxImps": 8
+      },
+      {
+        "cost": 1600,
+        "maxImps": 10
+      }
+    ]
   }
 }

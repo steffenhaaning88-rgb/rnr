@@ -1,3 +1,4 @@
+import { MONSTERS } from '../sim/underworld';
 import balance from '../data/balance.json';
 import { sfx } from '../audio';
 import { buyFarmThing, sprinklerCost } from '../sim/farm';
@@ -218,8 +219,22 @@ export function millMenu(s: Session): void {
 /** Hjertet i kælderen: imps, dvale, velgørenhed og flytning. */
 export function heartMenu(s: Session, startMove: () => void): void {
   const g = s.sim;
+  const imps = g.allMonsters().filter((m) => m.kind === 'imp').length;
+  const up = g.upgradeCost();
   const options: MenuOption[] = [
-    { label: `Lok en ny imp op (${g.impCost()} guld)`, run: () => ok(s, g.recruitImp()) },
+    { label: `Lok en ny imp op (${g.impCost()} guld · ${imps}/${g.maxImps()})`, run: () => ok(s, g.recruitImp()) },
+    {
+      label: up === null ? 'Hjertet er fuldt udvokset' : `Fodr hjertet: niveau ${g.heartLevel() + 1} (${up} guld)`,
+      disabled: up === null,
+      run: () => ok(s, g.upgradeHeart()),
+    },
+  ];
+  if (g.allFloors().length > 1) options.push({ label: 'Kald et monster hertil fra en anden etage', run: () => summonMenu(s) });
+  if (g.floor > 0) {
+    s.menu('Hjertesplinten', options, 'En splint af hjertet, der banker svagt. Her spiser monstrene på denne etage.');
+    return;
+  }
+  options.push(
     {
       label: isDormant(g)
         ? `Kælderen er i dvale til dag ${g.state.underworld.dormantUntil}`
@@ -235,8 +250,30 @@ export function heartMenu(s: Session, startMove: () => void): void {
       run: () => ok(s, planCharity(g), () => s.toast('I nat kl. 03 lister imps\'ene ud og reparerer broen')),
     },
     { label: `Flyt hjertet (${balance.underworld.moveHeartCost} guld)`, run: startMove },
-  ];
-  s.menu('Dungeon-hjertet', options, 'Hjertet banker roligt. Hvad skal der ske?');
+  );
+  s.menu(`Dungeon-hjertet (niveau ${g.heartLevel()})`, options, 'Hjertet banker roligt. Hvad skal der ske?');
+}
+
+const FLOOR_SHORT = ['kælderen', 'Glødehulerne', 'Krystalgrotterne'];
+
+function summonMenu(s: Session): void {
+  const g = s.sim;
+  const here = g.uw;
+  const options: MenuOption[] = [];
+  g.allFloors().forEach((f, i) => {
+    if (f === here) return;
+    for (const m of f.monsters)
+      options.push({
+        label: `${m.name} (${MONSTERS[m.kind].name}) – ${FLOOR_SHORT[i]}`,
+        disabled: m.ko,
+        run: () => ok(s, g.summon(m.uid)),
+      });
+  });
+  if (!options.length) {
+    s.toast('Der er ingen monstre på de andre etager');
+    return;
+  }
+  s.menu('Kald et monster', options.slice(0, 9), 'Hvem skal komme herhen?');
 }
 
 /** Fangecellen: løsepenge eller løsladelse. */

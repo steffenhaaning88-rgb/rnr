@@ -766,11 +766,41 @@ def floor_shadow():
     return img
 
 
+def lava():
+    img = new()
+    d = ImageDraw.Draw(img)
+    rng = random.Random(77)
+    d.rectangle([0, 0, T - 1, T - 1], fill=hexc("#b8320f"))
+    for _ in range(14):
+        x, y = rng.randrange(0, T), rng.randrange(0, T)
+        d.ellipse([x - 4, y - 3, x + 4, y + 3], fill=hexc("#f07a1a"))
+    for _ in range(8):
+        x, y = rng.randrange(2, T - 2), rng.randrange(2, T - 2)
+        d.ellipse([x - 1, y - 1, x + 1, y + 1], fill=hexc("#ffe06a"))
+    for _ in range(5):
+        x, y = rng.randrange(0, T - 6), rng.randrange(0, T)
+        d.line([(x, y), (x + 6, y)], fill=hexc("#6a1a08"))
+    return img
+
+
+def stairs():
+    img = cave_floor()
+    d = ImageDraw.Draw(img)
+    for k in range(6):
+        c = 70 - k * 11
+        d.rectangle([5, 4 + k * 4, 26, 7 + k * 4], fill=(c, int(c * 0.85), int(c * 0.75), 255))
+        d.line([(5, 4 + k * 4), (26, 4 + k * 4)], fill=hexc("#8a7a68"))
+    d.rectangle([5, 28, 26, 31], fill=hexc("#0a0807"))
+    d.rectangle([3, 2, 4, 31], fill=hexc("#3d332b"))
+    d.rectangle([27, 2, 28, 31], fill=hexc("#3d332b"))
+    return img
+
+
 UW_TILES = [("rock", rock()), ("floor", cave_floor()), ("fungus", fungus_floor()), ("heart", heart()),
             ("ladder", ladder()), ("water", water_vein()), ("bedrock", rock(45, "#2a2420", "#342c27", "#1c1815")),
             ("mark", mark()), ("crystal", crystal_vein()), ("bench", bench()), ("trap_spore", trap("spore")),
             ("trap_vine", trap("vine")), ("face", wall_face()), ("shadow", floor_shadow()),
-            ("trap_honey", trap("honey")), ("trap_pit", trap("pit"))]
+            ("trap_honey", trap("honey")), ("trap_pit", trap("pit")), ("lava", lava()), ("stairs", stairs())]
 sheet = Image.new("RGBA", (T * len(UW_TILES), T))
 for i, (_, im) in enumerate(UW_TILES):
     sheet.paste(im, (i * T, 0))
@@ -945,8 +975,49 @@ def imp_armed(frame):
     return img
 
 
+def vampire(frame):
+    img = new()
+    d = ImageDraw.Draw(img)
+    bob = {0: 0, 1: -1, 2: 0}[frame]
+    sw = {0: 0, 1: 1, 2: -1}[frame]
+    d.ellipse([6, 27, 26, 31], fill=(0, 0, 0, 90))
+    # Kappe (rød indvendig)
+    d.polygon([(6 - sw, 28), (10, 10 + bob), (22, 10 + bob), (26 + sw, 28)], fill=hexc("#1a1420"))
+    d.polygon([(10, 27), (12, 13 + bob), (20, 13 + bob), (22, 27)], fill=hexc("#7a1424"))
+    d.rectangle([13, 14 + bob, 18, 27], fill=hexc("#2a2230"))
+    d.line([(15, 15 + bob), (15, 26)], fill=hexc("#e8e0ff"))
+    # Høj krave
+    d.polygon([(9, 6 + bob), (12, 12 + bob), (10, 13 + bob)], fill=hexc("#7a1424"))
+    d.polygon([(23, 6 + bob), (20, 12 + bob), (22, 13 + bob)], fill=hexc("#7a1424"))
+    # Hoved
+    d.rounded_rectangle([11, 2 + bob, 20, 12 + bob], radius=3, fill=hexc("#d8d4e0"), outline=hexc("#3a3440"))
+    d.polygon([(11, 3 + bob), (15, 7 + bob), (20, 3 + bob), (20, 1 + bob), (11, 1 + bob)], fill=hexc("#16121c"))
+    d.point([(13, 7 + bob), (18, 7 + bob)], fill=hexc("#ff3355"))
+    d.point([(14, 10 + bob), (17, 10 + bob)], fill=hexc("#ffffff"))
+    return img
+
+
+def salamander(frame):
+    img = new()
+    d = ImageDraw.Draw(img)
+    body, dark, glow = hexc("#d8502a"), hexc("#8a2a14"), hexc("#ffd45a")
+    la, lb = {0: (0, 0), 1: (-2, 2), 2: (2, -2)}[frame]
+    d.ellipse([3, 26, 29, 31], fill=(0, 0, 0, 80))
+    for x, o in [(8, la), (12, lb), (19, la), (23, lb)]:
+        d.rectangle([x + o, 24, x + o + 2, 29], fill=dark)
+    d.polygon([(24, 22), (31, 17), (30, 24)], fill=body)  # hale
+    d.rounded_rectangle([6, 17, 26, 26], radius=5, fill=body)
+    for x in (10, 15, 20):
+        d.ellipse([x, 19, x + 2, 21], fill=glow)
+    d.rounded_rectangle([1, 13, 12, 23], radius=5, fill=body, outline=dark)
+    d.point([(4, 16), (8, 16)], fill=hexc("#1a0a05"))
+    d.line([(3, 20), (8, 20)], fill=dark)
+    d.point([(16, 14), (20, 12)], fill=glow)  # gnister
+    return img
+
+
 for name, fn in [("imp", imp), ("myconid", myconid), ("golem", golem), ("gargoyle", gargoyle), ("hellhound", hellhound),
-                 ("imp_armed", imp_armed)]:
+                 ("imp_armed", imp_armed), ("vampire", vampire), ("salamander", salamander)]:
     sh = Image.new("RGBA", (T * 3, T))
     for f in range(3):
         sh.paste(fn(f), (f * T, 0))
@@ -969,6 +1040,8 @@ def block(kind, mask, seed):
         "bedrock": ("#141110", "#1a1614", "#0e0c0b", "#3f3630", "#352d28", "#221d1a", "#4f453d"),
         "water": ("#221d1a", "#2b2521", "#191513", "#6e5e50", "#5e5044", "#3d332b", "#7a6a5a"),
         "vault": ("#1e1826", "#2a2236", "#15111c", "#4a3f5c", "#3d334d", "#2a2236", "#7a6a9a"),
+        "ore": ("#221d1a", "#2b2521", "#191513", "#6e5e50", "#5e5044", "#3d332b", "#7a6a5a"),
+        "geode": ("#221d1a", "#2b2521", "#191513", "#6e5e50", "#5e5044", "#3d332b", "#7a6a5a"),
     }[kind]
     top, top_hi, top_lo, face, face_mid, face_lo, rim = [hexc(c) for c in pal]
     img = Image.new("RGBA", (T, BH), (0, 0, 0, 0))
@@ -998,6 +1071,18 @@ def block(kind, mask, seed):
             d.point((x + 2, y + 3), fill=hexc("#e8ffff"))
         for x in (6, 19):
             d.polygon([(x, BH - 3), (x + 3, T + 3), (x + 6, BH - 3)], fill=hexc("#4fb8c8"))
+    if kind == "ore":
+        for (x, y) in [(6, 7), (18, 5), (12, 15), (22, 18), (7, 22), (25, 10)]:
+            d.rectangle([x, y, x + 3, y + 2], fill=hexc("#b0643a"))
+            d.point((x + 1, y), fill=hexc("#e89a5a"))
+        for x in (8, 21):
+            d.rectangle([x, T + 3, x + 3, T + 5], fill=hexc("#a05a32"))
+    if kind == "geode":
+        d.ellipse([7, 7, 24, 24], fill=hexc("#3a2040"))
+        for (x, y, h, c1, c2) in [(10, 12, 8, "#e06ad0", "#a03a9a"), (15, 9, 11, "#ff9ae8", "#c05ab8"), (19, 13, 7, "#d05ac0", "#8a2a80")]:
+            d.polygon([(x, y + h), (x + 2, y), (x + 4, y + h)], fill=hexc(c1))
+            d.polygon([(x + 2, y), (x + 4, y + h), (x + 2, y + h)], fill=hexc(c2))
+        d.point((16, 11), fill=hexc("#ffffff"))
     if kind == "vault":
         for x in range(0, T, 8):  # murede sten i forsiden
             d.line([(x, T), (x, BH - 1)], fill=hexc("#2a2236"))
@@ -1027,7 +1112,7 @@ def block(kind, mask, seed):
     return img
 
 
-KINDS = ["rock", "crystal", "bedrock", "water", "vault"]
+KINDS = ["rock", "crystal", "bedrock", "water", "vault", "ore", "geode"]
 bs = Image.new("RGBA", (T * 16, BH * len(KINDS)))
 for k, kind in enumerate(KINDS):
     for mask in range(16):
@@ -1118,6 +1203,37 @@ def cage():
     return img
 
 
+def coffin():
+    img = Image.new("RGBA", (T, 40), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([2, 33, 30, 39], fill=(0, 0, 0, 100))
+    d.polygon([(9, 4), (23, 4), (27, 14), (23, 36), (9, 36), (5, 14)], fill=hexc("#3a3036"), outline=hexc("#15111c"))
+    d.polygon([(10, 6), (22, 6), (25, 14), (22, 33), (10, 33), (7, 14)], fill=hexc("#4a3e46"))
+    d.line([(16, 10), (16, 26)], fill=hexc("#a3162f"), width=2)
+    d.line([(11, 15), (21, 15)], fill=hexc("#a3162f"), width=2)
+    d.rectangle([5, 34, 27, 37], fill=hexc("#2a2228"))
+    return img
+
+
+def gate():
+    img = Image.new("RGBA", (T * 2, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([4, 56, 60, 63], fill=(0, 0, 0, 110))
+    d.rectangle([4, 10, 13, 60], fill=hexc("#3a3448"), outline=hexc("#15111c"))
+    d.rectangle([50, 10, 59, 60], fill=hexc("#3a3448"), outline=hexc("#15111c"))
+    d.pieslice([4, 0, 59, 36], 180, 360, fill=hexc("#3a3448"), outline=hexc("#15111c"))
+    d.pieslice([14, 8, 49, 40], 180, 360, fill=hexc("#120e18"))
+    d.rectangle([14, 24, 49, 60], fill=hexc("#120e18"))
+    for k in range(5):
+        d.ellipse([24 - k, 30 - k, 39 + k, 45 + k], outline=hexc("#6a3aa0", 200 - k * 35))
+    d.polygon([(31, 33), (35, 37), (31, 42), (27, 37)], fill=hexc("#ff3355"))
+    for (x, y) in [(8, 20), (54, 20), (8, 40), (54, 40), (31, 4)]:
+        d.point((x, y), fill=hexc("#c08aff"))
+    return img
+
+
+coffin().save(OUT / "uw_coffin.png")
+gate().save(OUT / "uw_gate.png")
 vault_door().save(OUT / "uw_door.png")
 chest().save(OUT / "uw_chest.png")
 statue().save(OUT / "uw_statue.png")

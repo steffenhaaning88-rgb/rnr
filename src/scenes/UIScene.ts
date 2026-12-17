@@ -438,9 +438,10 @@ export class UIScene extends Phaser.Scene {
         `Gården: ${[st.farm.coop && 'hønsehus', st.farm.hive && 'bistade', st.farm.sprinkler && 'vanding'].filter(Boolean).join(', ') || '–'}`,
       ].join('\n'),
     );
-    const mons = st.underworld.monsters.map((m) => {
+    const floorTag = ['', ' · etage 2', ' · etage 3'];
+    const mons = g.allFloors().flatMap((f, fi) => f.monsters.map((m) => ({ m, fi }))).slice(0, 14).map(({ m, fi }) => {
       const what = m.ko ? 'BEVIDSTLØS' : m.striking ? 'STREJKER' : m.task?.stage === 'return' ? 'bærer hjem' : m.task ? TASK_NAME[m.task.type] : 'venter';
-      return `  ${m.name} (${MONSTERS[m.kind].name}${m.weapon ? ', bevæbnet' : ''})\n     ${what} · sult ${Math.round(m.hunger)} · humør ${Math.round(m.mood)}`;
+      return `  ${m.name} (${MONSTERS[m.kind].name}${m.weapon ? ', bevæbnet' : ''}${floorTag[fi]})\n     ${what} · sult ${Math.round(m.hunger)} · humør ${Math.round(m.mood)}`;
     });
     this.ovCols[1].setText(['MONSTRE', ...(mons.length ? mons : ['  (ingen)'])].join('\n'));
     const last = st.suspicion.history.slice(-6).reverse();
@@ -594,7 +595,7 @@ export class UIScene extends Phaser.Scene {
     this.goalText.setText(gt.length > 38 ? gt.slice(0, 37) + '…' : gt);
 
     // Advarsler om monstre – kun når der er noget galt.
-    const alerts = st.underworld.monsters
+    const alerts = s.sim.allMonsters()
       .filter((m) => m.ko || m.striking || m.hunger >= 90)
       .map((m) => `${m.name} ${m.ko ? 'er bevidstløs' : m.striking ? 'strejker' : 'sulter'}`);
     const showAlerts = under && alerts.length > 0;

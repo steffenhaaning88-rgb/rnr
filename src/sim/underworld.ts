@@ -20,7 +20,14 @@ const OLD_H = 24;
 /**
  * Ekstra celler: V hvælvingsmur (kan ikke graves) · Ø låst dør · X skattekiste · g sovende statue · j fangecelle
  */
-export type Cell = 'B' | '#' | 'c' | '.' | 'f' | 'H' | 'L' | '~' | 'k' | 'V' | 'Ø' | 'X' | 'g' | 'j';
+export type Cell = 'B' | '#' | 'c' | '.' | 'f' | 'H' | 'L' | '~' | 'k' | 'V' | 'Ø' | 'X' | 'g' | 'j' | 'l' | 'o' | 'e' | 'D' | 'v' | 'P';
+
+/**
+ * Dybere etager: l lava · o jernmalm · e ædelstensgeode · D trappe ned · v sarkofag (vampyrens krypt) · P Ur-porten
+ * På dybere etager er H en hjertesplint (spisested og lager) og L trappen op.
+ */
+export const DIGGABLE = new Set(['#', 'c', 'o', 'e']);
+export const FLOOR_NAMES = ['Kælderen', 'Glødehulerne', 'Krystalgrotterne'];
 
 export interface MonsterDef {
   id: string;
@@ -43,7 +50,9 @@ export interface MonsterDef {
   spores?: { radius: number; sleepMinutes: number; cooldown: number };
   aura?: { growth: number; radius: number; mutation: number };
   prefers?: { humidity: [number, number] };
-  attractedBy?: { fungusCells?: number; minHumidity?: number; dugCells?: number; stock?: Record<string, number> };
+  attractedBy?: { fungusCells?: number; minHumidity?: number; dugCells?: number; stock?: Record<string, number>; depths?: number[] };
+  /** Arbejder og kæmper kun om natten. */
+  nocturnal?: boolean;
   names: string[];
 }
 
@@ -147,6 +156,8 @@ export interface UnderworldState {
   dormantUntil?: number;
   prisoners?: Prisoner[];
   vaultOpened?: boolean;
+  /** Etage: 1 = kælderen, 2 = Glødehulerne, 3 = Krystalgrotterne. */
+  depth?: number;
 }
 
 export interface UwContext {
@@ -170,7 +181,7 @@ export const dist = (a: number, b: number) => {
   return Math.abs(p.x - q.x) + Math.abs(p.y - q.y);
 };
 
-const WALKABLE = new Set(['.', 'f', 'L']);
+const WALKABLE = new Set(['.', 'f', 'L', 'D']);
 
 export function newUnderworld(rng: Rng): UnderworldState {
   const g: string[] = [];
@@ -209,11 +220,74 @@ function addDepths(set: (x: number, y: number, c: Cell) => void): void {
   set(43, 28, 'g');
   set(45, 22, 'c');
   set(39, 29, 'c');
+  // Trappen ned til Glødehulerne – forseglet, indtil hjertet er stærkt nok. En lille niche omkring den.
+  for (const [x, y] of [[23, 29], [24, 29], [25, 29], [23, 30], [25, 30]]) set(x, y, '.');
+  set(24, 30, 'D');
+}
+
+/** En dybere etage. Samme størrelse som kælderen; trappen op står samme sted som stigen. */
+export function newFloor(depth: number, rng: Rng): UnderworldState {
+  const g: string[] = [];
+  for (let y = 0; y < UW_H; y++)
+    for (let x = 0; x < UW_W; x++) g.push(x === 0 || y === 0 || x === UW_W - 1 || y === UW_H - 1 ? 'B' : '#');
+  const set = (x: number, y: number, c: Cell) => (g[idx(x, y)] = c);
+  for (let y = 2; y <= 5; y++) for (let x = 2; x <= 7; x++) set(x, y, '.');
+  set(3, 2, 'L');
+  set(6, 3, 'H');
+  const r = () => rng.next();
+  const scatter = (c: Cell, n: number, x0 = 9, y0 = 2) => {
+    for (let k = 0; k < n; k++) {
+      const x = x0 + Math.floor(r() * (UW_W - x0 - 2)), y = y0 + Math.floor(r() * (UW_H - y0 - 2));
+      if (g[idx(x, y)] === '#') set(x, y, c);
+    }
+  };
+  if (depth === 2) {
+    // Lavafloder, der slynger sig gennem klippen.
+    for (const [sx, sy, len] of [[12, 7, 22], [30, 3, 16], [8, 20, 30], [38, 14, 12]]) {
+      let x = sx, y = sy;
+      for (let k = 0; k < len; k++) {
+        set(x, y, 'l');
+        if (r() < 0.6) x = Math.min(UW_W - 3, x + 1);
+        else y = Math.max(2, Math.min(UW_H - 3, y + (r() < 0.5 ? -1 : 1)));
+      }
+    }
+    scatter('o', 46);
+    scatter('c', 14);
+    // Krypten: et lille rum med en sarkofag.
+    for (let y = 24; y <= 28; y++) for (let x = 38; x <= 44; x++) set(x, y, x === 38 || x === 44 || y === 24 || y === 28 ? 'V' : '.');
+    set(41, 24, '#'); // indgangen skal graves fri
+    set(41, 26, 'v');
+    for (let y = 2; y <= 4; y++) for (let x = 43; x <= 45; x++) set(x, y, '.');
+    set(44, 3, 'D');
+  } else {
+    // Oversvømmede grotter: masser af vand og geoder.
+    for (let k = 0; k < 140; k++) {
+      const x = 9 + Math.floor(r() * (UW_W - 11)), y = 2 + Math.floor(r() * (UW_H - 4));
+      if (g[idx(x, y)] === '#') set(x, y, '~');
+    }
+    scatter('e', 26);
+    scatter('c', 20);
+    // Ur-porten dybest inde.
+    for (let y = 26; y <= 29; y++) for (let x = 40; x <= 45; x++) set(x, y, x === 40 || x === 45 || y === 26 || y === 29 ? 'V' : '.');
+    set(40, 27, '#');
+    set(43, 28, 'P');
+  }
+  return {
+    cells: g.join(''), marks: [], mushrooms: {}, mutant: {}, monsters: [], benches: [], traps: [], heroes: [],
+    nextUid: depth * 1000, depth, prisoners: [],
+  };
 }
 
 /** Fylder felter ud, som ældre gemte spil mangler, og udvider gamle kort til den nye størrelse. */
 export function migrateUnderworld(uw: UnderworldState): void {
   if (uw.cells.length === OLD_W * OLD_H) expandMap(uw);
+  if ((uw.depth ?? 1) === 1 && !uw.cells.includes('D')) {
+    const i = idx(24, 30);
+    if (uw.cells[i] === '#') {
+      setCell(uw, i, 'D');
+      for (const [x, y] of [[23, 29], [24, 29], [25, 29], [23, 30], [25, 30]]) if (uw.cells[idx(x, y)] === '#') setCell(uw, idx(x, y), '.');
+    }
+  }
   uw.mutant ??= {};
   uw.benches ??= [];
   uw.traps ??= [];
@@ -281,6 +355,28 @@ export function ladderCell(uw: UnderworldState): number {
   return uw.cells.indexOf('L');
 }
 
+// ---------- varme (Glødehulerne) ----------
+
+const heatCache = new Map<string, Float32Array>();
+
+/** Varme 0–1: 1 ved lava, falder til 0 fire felter væk. */
+export function heat(uw: UnderworldState): Float32Array {
+  const lava: number[] = [];
+  for (let i = 0; i < uw.cells.length; i++) if (uw.cells[i] === 'l') lava.push(i);
+  const key = lava.join(',');
+  const hit = heatCache.get(key);
+  if (hit) return hit;
+  const values = new Float32Array(uw.cells.length);
+  for (let i = 0; i < values.length; i++) {
+    let best = 99;
+    for (const w of lava) best = Math.min(best, dist(i, w));
+    values[i] = lava.length ? Math.max(0, 1 - best / 4) : 0;
+  }
+  if (heatCache.size > 6) heatCache.clear();
+  heatCache.set(key, values);
+  return values;
+}
+
 // ---------- fugt (mikroklima) ----------
 
 let humidityCache: { key: string; values: Float32Array } | null = null;
@@ -305,7 +401,7 @@ export function humidity(uw: UnderworldState): Float32Array {
 
 export function toggleMark(uw: UnderworldState, i: number): boolean {
   const c = cellAt(uw, i);
-  if (c !== '#' && c !== 'c') return false;
+  if (!DIGGABLE.has(c)) return false;
   const at = uw.marks.indexOf(i);
   if (at >= 0) uw.marks.splice(at, 1);
   else uw.marks.push(i);
@@ -519,7 +615,7 @@ function chooseTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
     const stand = standNextTo(prev, heartCell(uw));
     if (stand !== null) return go('eat', heartCell(uw), stand, 10);
   }
-  if (m.striking || ctx.dormant()) {
+  if (m.striking || ctx.dormant() || (def.nocturnal && ctx.isDay())) {
     // I dvale eller strejke: slentr lidt rundt ved hjertet.
     if (ctx.rng.chance(0.3)) {
       const near: number[] = [];
@@ -559,7 +655,7 @@ function chooseTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
         const len = pathTo(prev, s).length;
         if (len < bestLen) [best, stand, bestLen] = [t, s, len];
       }
-      if (best >= 0) return go('dig', best, stand, ((def.digMinutes ?? 60) * (cellAt(uw, best) === 'c' ? 1.5 : 1)) / (m.weapon ? 1.4 : 1));
+      if (best >= 0) return go('dig', best, stand, ((def.digMinutes ?? 60) * (cellAt(uw, best) === '#' ? 1 : 1.5)) / (m.weapon ? 1.4 : 1));
     }
     if (job === 'guard') {
       // Vagter holder sig tæt ved hjertet.
@@ -584,7 +680,7 @@ function chooseTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
 
 function taskStillValid(uw: UnderworldState, m: Monster): boolean {
   const t = m.task!;
-  if (t.type === 'dig') return (cellAt(uw, t.target) === '#' || cellAt(uw, t.target) === 'c') && uw.marks.includes(t.target);
+  if (t.type === 'dig') return DIGGABLE.has(cellAt(uw, t.target)) && uw.marks.includes(t.target);
   if (t.type === 'harvest' && t.stage !== 'return') return (uw.mushrooms[t.target] ?? 0) >= 1;
   if (t.type === 'tend') return cellAt(uw, t.target) === 'f';
   if (t.type === 'craft') return !!benchAt(uw, t.target)?.recipe;
@@ -605,25 +701,35 @@ function finishTask(uw: UnderworldState, m: Monster, ctx: UwContext): void {
   const inv = ctx.inv();
   switch (t.type) {
     case 'dig': {
-      const crystal = cellAt(uw, t.target) === 'c';
+      const was = cellAt(uw, t.target);
       setCell(uw, t.target, '.');
       uw.marks = uw.marks.filter((i) => i !== t.target);
-      if (crystal) {
+      if (was === 'c') {
         inv.crystal = (inv.crystal ?? 0) + 2;
         ctx.stat('crystals', 2);
         ctx.log(`${m.name} fandt 2 krystaller`);
       }
-      if (ctx.isDay()) ctx.suspicion(balance.suspicion.digByDayAmount, 'Rystelser fra jorden ved højlys dag');
+      if (was === 'o') {
+        inv.iron = (inv.iron ?? 0) + 2;
+        ctx.log(`${m.name} brød 2 jernmalm`);
+      }
+      if (was === 'e') {
+        inv.gem = (inv.gem ?? 0) + 1;
+        ctx.stat('gems', 1);
+        ctx.log(`${m.name} fandt en ædelsten!`);
+      }
+      // Rystelserne mærkes kun fra kælderen – de dybe etager er for langt nede.
+      if (ctx.isDay() && (uw.depth ?? 1) === 1) ctx.suspicion(balance.suspicion.digByDayAmount, 'Rystelser fra jorden ved højlys dag');
       break;
     }
     case 'harvest': {
-      const item = uw.mutant[t.target] ? 'sleepcap' : 'mushroom';
+      const item = uw.mutant[t.target] ? 'sleepcap' : (uw.depth ?? 1) === 2 && heat(uw)[t.target] > 0.3 ? 'emberpepper' : 'mushroom';
       uw.mushrooms[t.target] = 0;
       delete uw.mutant[t.target];
       const prev = bfs(uw, m.cell);
       const stand = standNextTo(prev, heartCell(uw));
       if (stand !== null) {
-        m.task = { ...t, stage: 'return', timeLeft: 0, target: item === 'sleepcap' ? -2 : -1 };
+        m.task = { ...t, stage: 'return', timeLeft: 0, target: item === 'sleepcap' ? -2 : item === 'emberpepper' ? -3 : -1 };
         m.path = pathTo(prev, stand);
         return;
       }
@@ -755,7 +861,7 @@ function tickMonster(uw: UnderworldState, m: Monster, ctx: UwContext, minuteOfHo
     return;
   }
   if (m.task.stage === 'return') {
-    const item = m.task.target === -2 ? 'sleepcap' : 'mushroom';
+    const item = m.task.target === -2 ? 'sleepcap' : m.task.target === -3 ? 'emberpepper' : 'mushroom';
     const inv = ctx.inv();
     inv[item] = (inv[item] ?? 0) + 1;
     m.task = null;
@@ -776,6 +882,8 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
     m.hunger = Math.min(100, m.hunger + def.hungerPerHour);
     if (m.hunger >= 90) m.mood -= balance.underworld.moodLossWhenStarving;
     else if (m.hunger < def.eatAt) m.mood += 1;
+    // Lava i nærheden: alle andre end salamandre har det for varmt.
+    if ((uw.depth ?? 1) === 2 && m.kind !== 'salamander' && heat(uw)[m.cell] > 0.6) m.mood -= 1;
     const pref = def.prefers?.humidity;
     if (pref && (h[m.cell] < pref[0] || h[m.cell] > pref[1])) m.mood -= 1;
     m.mood = Math.max(0, Math.min(100, m.mood));
@@ -829,6 +937,7 @@ function hourly(uw: UnderworldState, ctx: UwContext): void {
     for (const def of Object.values(MONSTERS)) {
       const a = def.attractedBy;
       if (!a || uw.monsters.some((m) => m.kind === def.id)) continue;
+      if (!(a.depths ?? [1]).includes(uw.depth ?? 1)) continue;
       const why = attracted(uw, a, ctx.inv());
       if (why) {
         const m = spawn(uw, def.id, ctx.rng);
@@ -855,7 +964,8 @@ function attracted(uw: UnderworldState, a: NonNullable<MonsterDef['attractedBy']
 }
 
 function growMushrooms(uw: UnderworldState, rng: Rng): void {
-  const h = humidity(uw);
+  // I Glødehulerne gror glødepeber af varmen i stedet for fugten.
+  const h = (uw.depth ?? 1) === 2 ? heat(uw) : humidity(uw);
   const base = 1 / (balance.underworld.mushroomBaseDays * 24 * 60);
   const auras = uw.monsters
     .filter((m) => MONSTERS[m.kind].aura && !m.striking && !m.ko)

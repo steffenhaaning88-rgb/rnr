@@ -33,5 +33,28 @@
     "output": "impweapon",
     "count": 1,
     "quality": false
+  },
+  {
+    "id": "forge",
+    "name": "Smedje: imp-våben af jern",
+    "inputs": {
+      "iron": 3
+    },
+    "minutes": 150,
+    "output": "impweapon",
+    "count": 1,
+    "quality": false
+  },
+  {
+    "id": "firebrew",
+    "name": "Ildbryg",
+    "inputs": {
+      "emberpepper": 2,
+      "mushroom": 2
+    },
+    "minutes": 240,
+    "output": "firebrew",
+    "count": 1,
+    "quality": false
   }
 ]

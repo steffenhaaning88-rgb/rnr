@@ -24,8 +24,8 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet('uw_blocks', 'assets/uw_blocks.png', { frameWidth: TILE, frameHeight: 44 });
     this.load.image('uw_heart', 'assets/uw_heart.png');
     this.load.image('uw_bench', 'assets/uw_bench.png');
-    for (const k of ['door', 'chest', 'statue', 'cage']) this.load.image(`uw_${k}`, `assets/uw_${k}.png`);
-    for (const k of ['gargoyle', 'hellhound', 'imp_armed']) sheet(k);
+    for (const k of ['door', 'chest', 'statue', 'cage', 'coffin', 'gate']) this.load.image(`uw_${k}`, `assets/uw_${k}.png`);
+    for (const k of ['gargoyle', 'hellhound', 'imp_armed', 'vampire', 'salamander']) sheet(k);
     sheet('mushrooms');
     sheet('imp');
     sheet('myconid');
@@ -44,11 +44,11 @@ export class BootScene extends Phaser.Scene {
         });
       });
     }
-    for (const who of ['imp', 'myconid', 'golem', 'gargoyle', 'hellhound', 'imp_armed']) {
+    for (const who of ['imp', 'myconid', 'golem', 'gargoyle', 'hellhound', 'imp_armed', 'vampire', 'salamander']) {
       this.anims.create({
         key: `${who}-walk`,
         frames: this.anims.generateFrameNumbers(who, { frames: [1, 0, 2, 0] }),
-        frameRate: who.startsWith('imp') || who === 'hellhound' ? 10 : who === 'golem' ? 4 : 6,
+        frameRate: who.startsWith('imp') || who === 'hellhound' || who === 'salamander' ? 10 : who === 'golem' ? 4 : 6,
         repeat: -1,
       });
     }

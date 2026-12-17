@@ -4,7 +4,7 @@ import { sfx } from '../audio';
 import { heartMenu, jailMenu } from './menus';
 import { RECIPES, TRAPS } from '../sim/items';
 import {
-  benchAt, cellAt, Cell, fungusStats, heartCell, Hero, humidity, idx, isWalkable, Monster, MONSTERS, toggleFungus,
+  benchAt, cellAt, Cell, DIGGABLE, fungusStats, heartCell, Hero, humidity, idx, isWalkable, Monster, MONSTERS, toggleFungus,
   toggleMark, trapAt, UW_H, UW_W, xy,
 } from '../sim/underworld';
 import { Dir, facingCell, getSession, MoveKeys, movePlayer, Session, standingCell, TILE } from './shared';
@@ -15,17 +15,23 @@ const LADDER = { tx: 3, ty: 2 };
 // uw_tiles.txt: 0 rock, 1 floor, 2 fungus, 3 heart, 4 ladder, 5 water, 6 bedrock, 7 mark, 8 crystal, 9 bench,
 // 10 trap_spore, 11 trap_vine
 // Den flade bund under hver celle. Klipper, hjertet og kolber tegnes ovenpå som høje sprites (2,5D).
-const FRAME: Record<Cell, number> = { '#': 1, '.': 1, f: 2, H: 1, L: 4, '~': 1, B: 1, c: 1, k: 1, V: 1, 'Ø': 1, X: 1, g: 1, j: 1 };
+const FRAME: Record<Cell, number> = {
+  '#': 1, '.': 1, f: 2, H: 1, L: 4, '~': 1, B: 1, c: 1, k: 1, V: 1, 'Ø': 1, X: 1, g: 1, j: 1, l: 16, o: 1, e: 1, D: 17, v: 1, P: 1,
+};
 /** Klippetyper med højde: rækken i uw_blocks.png. */
-const BLOCK_ROW: Partial<Record<Cell, number>> = { '#': 0, c: 1, B: 2, '~': 3, V: 4 };
+const BLOCK_ROW: Partial<Record<Cell, number>> = { '#': 0, c: 1, B: 2, '~': 3, V: 4, o: 5, e: 6 };
 /** Høje genstande, der står på en celle. */
-const OBJECT_TEX: Partial<Record<Cell, string>> = { 'Ø': 'uw_door', X: 'uw_chest', g: 'uw_statue', j: 'uw_cage' };
+const OBJECT_TEX: Partial<Record<Cell, string>> = { 'Ø': 'uw_door', X: 'uw_chest', g: 'uw_statue', j: 'uw_cage', v: 'uw_coffin', P: 'uw_gate' };
 const LIFT = 12; // så mange pixels hæver klippernes top sig over gulvet
-const isSolid = (c: string | undefined) => c === undefined || c === '#' || c === 'c' || c === 'B' || c === '~' || c === 'V' || c === 'Ø';
+const SOLID = new Set(['#', 'c', 'B', '~', 'V', 'Ø', 'o', 'e']);
+const isSolid = (c: string | undefined) => c === undefined || SOLID.has(c);
 const CELL_NAME: Record<Cell, string> = {
   '#': 'Klippe', '.': 'Gulv', f: 'Svampegulv', H: 'Dungeon-hjertet', L: 'Stigen', '~': 'Vandåre', B: 'Grundfjeld',
   c: 'Krystalåre', k: 'Destillerkolbe', V: 'Hvælvingsmur', 'Ø': 'Låst dør', X: 'Skattekiste', g: 'Sovende statue', j: 'Fangecelle',
+  l: 'Lava', o: 'Jernmalm', e: 'Ædelstensgeode', D: 'Trappe ned', v: 'Sarkofag', P: 'Ur-porten',
 };
+/** Klippens farve på hver etage. */
+const FLOOR_TINT = [0xffffff, 0xffb8a0, 0xa8d0ff];
 
 type Tool = 'none' | 'dig' | 'fungus' | 'bench' | 'spore' | 'vine' | 'honey' | 'pit' | 'jail' | 'remove' | 'heart';
 const TOOL_NAME: Record<Tool, string> = {
@@ -46,7 +52,7 @@ interface Actor {
 }
 
 type Near = {
-  kind: 'ladder' | 'heart' | 'bench' | 'monster' | 'door' | 'chest' | 'jail' | 'statue' | null;
+  kind: 'ladder' | 'heart' | 'bench' | 'monster' | 'door' | 'chest' | 'jail' | 'statue' | 'stairs' | 'coffin' | 'gate' | null;
   cell: number;
   uid?: number;
 };
@@ -86,8 +92,41 @@ export class UnderworldScene extends Phaser.Scene {
   }
 
   private get uw() {
-    return this.session.sim.state.underworld;
+    return this.session.sim.uw;
   }
+
+  /** Skift etage: ryd alle sprites, der hører til den gamle etage, og tegn den nye. */
+  private switchFloor(change: () => string | null | void): void {
+    const err = change();
+    if (err) {
+      this.session.dialog('Trappen', err);
+      return;
+    }
+    sfx('door');
+    for (const [uid, a] of this.monsters) this.destroyActor(this.monsters, uid, a);
+    for (const [uid, a] of this.heroes) this.destroyActor(this.heroes, uid, a);
+    for (const m of [this.benchSprites, this.objects, this.prisonerSprites, this.benchLabels]) {
+      for (const o of m.values()) o.destroy();
+      m.clear();
+    }
+    this.lastCells = '';
+    this.setTool('none');
+    const tint = FLOOR_TINT[this.session.sim.floor] ?? 0xffffff;
+    for (const b of this.blocks) b.setTint(tint);
+    const shard = this.session.sim.floor > 0;
+    this.heartSprite.setScale(shard ? 0.7 : 1).setTint(shard ? 0xffb0d0 : 0xffffff);
+    this.placeHeart();
+    // Kom ud ved trappen, man kom fra.
+    const sim = this.session.sim;
+    const target = this.cameFromBelow ? this.uw.cells.indexOf('D') : this.uw.cells.indexOf('L');
+    const p = xy(target);
+    const spot = [[0, 1], [-1, 0], [1, 0], [0, -1]].find(([dx, dy]) => isWalkable(this.uw, idx(p.x + dx, p.y + dy))) ?? [0, 1];
+    this.player.setPosition(cx(p.x + spot[0]), cy(p.y + spot[1]));
+    this.cameras.main.fadeIn(300);
+    this.session.toast(sim.floor === 0 ? 'Kælderen' : `${['', 'Glødehulerne', 'Krystalgrotterne'][sim.floor]} (etage ${sim.floor + 1})`);
+  }
+
+  private cameFromBelow = false;
 
   create(): void {
     this.session = getSession(this);
@@ -245,7 +284,7 @@ export class UnderworldScene extends Phaser.Scene {
     const c = cellAt(uw, i);
     switch (this.tool) {
       case 'dig': {
-        if (c !== '#' && c !== 'c') return;
+        if (!DIGGABLE.has(c)) return;
         const marked = uw.marks.includes(i);
         if (first) this.paintAdd = !marked;
         if (this.paintAdd !== marked) toggleMark(uw, i);
@@ -338,6 +377,10 @@ export class UnderworldScene extends Phaser.Scene {
         const i = idx(x, y);
         const c = this.uw.cells[i];
         if (c === 'c') s.lights.push({ ...toScreen(cx(x), y * TILE + 4), r: 56, color: 0x6fd6e0, a: 0.3 });
+        else if (c === 'l') {
+          if ((x + y) % 2 === 0) s.lights.push({ ...toScreen(cx(x), y * TILE + 16), r: 90 + Math.sin(this.time.now / 400 + x) * 8, color: 0xff6a1a, a: 0.45 });
+        } else if (c === 'e') s.lights.push({ ...toScreen(cx(x), y * TILE + 4), r: 50, color: 0xe06ad0, a: 0.3 });
+        else if (c === 'P') s.lights.push({ ...toScreen(cx(x), y * TILE - 6), r: 150, color: 0x9a5aff, a: 0.5 });
         else if (this.uw.mutant[i] && (this.uw.mushrooms[i] ?? 0) >= 1) s.lights.push({ ...toScreen(cx(x), y * TILE + 18), r: 44, color: 0x5a8aff, a: 0.35 });
         else if ((this.uw.mushrooms[i] ?? 0) >= 1) s.lights.push({ ...toScreen(cx(x), y * TILE + 18), r: 34, color: 0xb07aff, a: 0.2 });
       }
@@ -375,13 +418,38 @@ export class UnderworldScene extends Phaser.Scene {
       if (cell === 'X') return { kind: 'chest', cell: i };
       if (cell === 'j') return { kind: 'jail', cell: i };
       if (cell === 'g') return { kind: 'statue', cell: i };
+      if (cell === 'D') return { kind: 'stairs', cell: i };
+      if (cell === 'v') return { kind: 'coffin', cell: i };
+      if (cell === 'P') return { kind: 'gate', cell: i };
     }
     return { kind: null, cell: -1 };
   }
 
   private interact(near: Near): void {
     const g = this.session.sim;
-    if (near.kind === 'ladder') {
+    if (near.kind === 'ladder' && g.floor > 0) {
+      this.cameras.main.fadeOut(200, 0, 0, 0);
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+        this.cameFromBelow = true;
+        this.switchFloor(() => g.ascend());
+      });
+    } else if (near.kind === 'stairs') {
+      if (g.heartLevel() < g.floor + 2) {
+        this.session.dialog('Den forseglede trappe', `Et rødt segl spærrer trappen. Det pulserer i takt med hjertet.\n\nHjertet skal op på niveau ${g.floor + 2} (fodr det med guld ved hjertet).`);
+        return;
+      }
+      this.cameras.main.fadeOut(200, 0, 0, 0);
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+        this.cameFromBelow = false;
+        this.switchFloor(() => g.descend());
+      });
+    } else if (near.kind === 'coffin') {
+      const err = g.awakenVampire(near.cell);
+      if (err) this.session.dialog('Sarkofagen', err);
+      else sfx('thump');
+    } else if (near.kind === 'gate') {
+      this.session.events.emit('gate');
+    } else if (near.kind === 'ladder') {
       sfx('door');
       this.cameras.main.fadeOut(250, 0, 0, 0);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
@@ -423,8 +491,11 @@ export class UnderworldScene extends Phaser.Scene {
     const i = this.tool !== 'none' ? this.pointerCell(this.input.activePointer) : null;
     if (i === null) {
       this.hover.setVisible(false);
-      if (near.kind === 'ladder') s.hint = 'E: Gå op ad stigen';
-      else if (near.kind === 'heart') s.hint = 'E: Dungeon-hjertet (imps, dvale, velgørenhed, flyt)';
+      if (near.kind === 'ladder') s.hint = s.sim.floor > 0 ? 'E: Gå op ad trappen' : 'E: Gå op ad stigen';
+      else if (near.kind === 'stairs') s.hint = s.sim.heartLevel() >= s.sim.floor + 2 ? 'E: Gå ned ad trappen' : 'En forseglet trappe';
+      else if (near.kind === 'coffin') s.hint = 'E: En sarkofag med et ridset låg';
+      else if (near.kind === 'gate') s.hint = 'E: Ur-porten';
+      else if (near.kind === 'heart') s.hint = s.sim.floor > 0 ? 'E: Hjertesplinten (imps, kald monstre hertil)' : 'E: Dungeon-hjertet (imps, vækst, dvale, velgørenhed, flyt)';
       else if (near.kind === 'bench') s.hint = `E: Skift opskrift (nu: ${this.recipeName(near.cell)})`;
       else if (near.kind === 'door') s.hint = (s.sim.inv.key ?? 0) > 0 ? 'E: Lås døren op med den gamle nøgle' : 'En låst dør med et hjerteformet nøglehul';
       else if (near.kind === 'chest') s.hint = 'E: Åbn skattekisten';
@@ -449,7 +520,7 @@ export class UnderworldScene extends Phaser.Scene {
     const h = Math.round(humidity(this.uw)[i] * 100);
     let action = '';
     const trap = trapAt(this.uw, i);
-    if (this.tool === 'dig' && (c === '#' || c === 'c')) action = this.uw.marks.includes(i) ? ' · klik: fjern mærke' : ' · klik: markér til udgravning';
+    if (this.tool === 'dig' && DIGGABLE.has(c)) action = this.uw.marks.includes(i) ? ' · klik: fjern mærke' : ' · klik: markér til udgravning';
     if (this.tool === 'fungus' && c === '.') action = ' · klik: gør til svampegulv';
     if (this.tool === 'fungus' && c === 'f') action = ' · klik: gør til almindeligt gulv';
     if (this.tool === 'bench' && c === '.') action = h >= 40 ? ' · klik: byg kolbe (fugtigt – dårligere kvalitet)' : ' · klik: byg kolbe (tørt – god kvalitet)';
@@ -472,7 +543,7 @@ export class UnderworldScene extends Phaser.Scene {
       for (let i = 0; i < uw.cells.length; i++) {
         if (uw.cells[i] !== this.lastCells[i]) {
           this.tiles[i].setFrame(FRAME[uw.cells[i] as Cell]);
-          if (this.lastCells && uw.cells[i] === '.' && (this.lastCells[i] === '#' || this.lastCells[i] === 'c')) {
+          if (this.lastCells && uw.cells[i] === '.' && DIGGABLE.has(this.lastCells[i])) {
             dug = true;
             this.dust(i);
           }

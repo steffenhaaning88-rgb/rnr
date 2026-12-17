@@ -142,6 +142,27 @@ export const GOALS: Goal[] = [
     done: (s) => !!s.underworld.vaultOpened,
   },
   {
+    id: 'heart2',
+    text: 'Fodr hjertet til niveau 2',
+    hint: 'Ved hjertet kan du fodre det med guld. Så vokser det, og trappen dybest mod syd åbner sig.',
+    reward: 50,
+    done: (s) => (s.heartLevel ?? 1) >= 2,
+  },
+  {
+    id: 'vampire',
+    text: 'Væk vampyren i Glødehulernes krypt',
+    hint: 'Krypten ligger mod sydøst i Glødehulerne. Sarkofagen vil have blodroer (dyrk dem på marken).',
+    reward: 80,
+    done: (s) => [s.underworld, ...(s.floors ?? [])].some((f) => f.monsters.some((m) => m.kind === 'vampire')),
+  },
+  {
+    id: 'heart3',
+    text: 'Fodr hjertet til niveau 3 og find en ædelsten',
+    hint: 'Krystalgrotterne under Glødehulerne er fulde af geoder. Grav dem ud.',
+    reward: 120,
+    done: (s) => (s.heartLevel ?? 1) >= 3 && stat(s, 'gems') >= 1,
+  },
+  {
     id: 'rich',
     text: 'Tjen 3.000 guld i alt',
     hint: 'Eliksirer i guld- og obsidiankvalitet er dyre. Glade imps og tør luft giver kvalitet.',

@@ -172,5 +172,39 @@
     "buyer": null,
     "reputation": 0,
     "suspicion": 0
+  },
+  {
+    "id": "emberpepper",
+    "name": "Glødepeber",
+    "price": 45,
+    "buyer": "torben",
+    "reputation": 0,
+    "suspicion": 0.8,
+    "keep": 3
+  },
+  {
+    "id": "iron",
+    "name": "Jernmalm",
+    "price": 20,
+    "buyer": "torben",
+    "reputation": 0,
+    "suspicion": 0.3,
+    "keep": 4
+  },
+  {
+    "id": "gem",
+    "name": "Ædelsten",
+    "price": 120,
+    "buyer": "freja",
+    "reputation": 0,
+    "suspicion": 1.2
+  },
+  {
+    "id": "firebrew",
+    "name": "Ildbryg",
+    "price": 140,
+    "buyer": "freja",
+    "reputation": 0,
+    "suspicion": 1.5
   }
 ]

@@ -12,7 +12,7 @@ import { changeSuspicion, clamp, SuspicionState } from './suspicion';
 import { addFriendship, isDormant, Order, perk, runCharity, updateOrders } from './village';
 import {
   benchAt, bfs, buildBench, buildJail, heartCell, Prisoner, isWalkable, ladderCell, migrateUnderworld, neighbors, setCell, newUnderworld, placeTrap, removeBench, removeTrap, spawn, tickUnderworld,
-  UnderworldState, UwContext,
+  UnderworldState, UwContext, newFloor, FLOOR_NAMES, UW_W,
 } from './underworld';
 
 export { CROPS, ITEMS };
@@ -71,6 +71,10 @@ export interface GameState {
   nextOrderId?: number;
   /** Natten (dag), hvor monstrene laver hemmelig velgørenhed kl. 03. */
   charityNight?: number | null;
+  /** Dybere etager (indeks 0 = etage 2). */
+  floors?: UnderworldState[];
+  /** Hjertets niveau: 1–3. Højere niveau = flere imps og adgang til dybere etager. */
+  heartLevel?: number;
   /** Dagens hændelse, der venter på spillerens valg. */
   happening?: { id: string } | null;
   happeningsSeen?: Record<string, number>;
@@ -142,6 +146,7 @@ export function migrate(state: GameState): GameState {
     state.inventory.mushroom = (state.inventory.mushroom ?? 0) + (fresh.inventory.mushroom ?? 0);
   }
   migrateUnderworld(state.underworld);
+  for (const f of state.floors ?? []) migrateUnderworld(f);
   state.raid ??= newRaidState();
   state.seed_choice ??= 'potato';
   state.stats ??= fresh.stats;
@@ -203,6 +208,7 @@ export class Game {
         this.events.emit('hour', { ...c });
       }
       tickUnderworld(this.state.underworld, this.uwCtx, c.minute);
+      for (const f of this.state.floors ?? []) tickUnderworld(f, this.uwCtx, c.minute);
       const wasActive = this.state.raid.active;
       tickRaid(this.state.raid, this.state.underworld, this.uwCtx, this.raidDay(), c.minute);
       if (wasActive && !this.state.raid.active && this.state.raid.report) {
@@ -706,16 +712,119 @@ export class Game {
     return null;
   }
 
+  /** Den etage, spilleren står på (0 = kælderen). Gemmes ikke – man starter altid ved stigen. */
+  floor = 0;
+
+  get uw(): UnderworldState {
+    return this.floor === 0 ? this.state.underworld : this.state.floors![this.floor - 1];
+  }
+
+  allFloors(): UnderworldState[] {
+    return [this.state.underworld, ...(this.state.floors ?? [])];
+  }
+
+  allMonsters() {
+    return this.allFloors().flatMap((f) => f.monsters);
+  }
+
+  heartLevel(): number {
+    return this.state.heartLevel ?? 1;
+  }
+
+  maxImps(): number {
+    return balance.heart.levels[this.heartLevel() - 1].maxImps;
+  }
+
+  upgradeCost(): number | null {
+    const next = balance.heart.levels[this.heartLevel()];
+    return next ? next.cost : null;
+  }
+
+  /** Fodr hjertet med guld, så det vokser: flere imps og en ny etage. */
+  upgradeHeart(): string | null {
+    const cost = this.upgradeCost();
+    if (cost === null) return 'Hjertet kan ikke vokse mere';
+    if (this.state.gold < cost) return `Det koster ${cost} guld at fodre hjertet`;
+    this.state.gold -= cost;
+    this.state.heartLevel = this.heartLevel() + 1;
+    const lvl = this.state.heartLevel;
+    this.events.emit('notice', {
+      title: `Hjertet vokser (niveau ${lvl})`,
+      text:
+        lvl === 2
+          ? 'Hjertet sluger guldet og banker så hårdt, at jorden ryster. Langt nede i den sydlige gang knager det: seglet på den gamle trappe er brudt. Glødehulerne venter.\n\n(Plads til flere imps. Trappen nederst i kælderen kan nu bruges.)'
+          : 'Hjertet gløder hvidglødende. Dybt i Glødehulerne smelter et ældgammelt segl: vejen til Krystalgrotterne er åben.\n\n(Plads til endnu flere imps. Trappen i Glødehulernes nordøstlige hjørne kan bruges.)',
+    });
+    this.state.stats.heartLevel = lvl;
+    return null;
+  }
+
+  /** Gå ned ad en trappe. Den nye etage skabes første gang, man går ned. */
+  descend(): string | null {
+    const depth = this.floor + 2;
+    if (depth > 3) return 'Der er ikke længere ned';
+    if (this.heartLevel() < depth) return 'Seglet på trappen holder. Hjertet er ikke stærkt nok endnu (opgradér det ved hjertet).';
+    this.state.floors ??= [];
+    if (!this.state.floors[depth - 2]) {
+      this.state.floors[depth - 2] = newFloor(depth, this.rng);
+      this.events.emit('notice', {
+        title: FLOOR_NAMES[depth - 1],
+        text:
+          depth === 2
+            ? 'Hedebølgen slår dig i ansigtet. Lava bobler i revnerne, og klippen er fuld af rustrød jernmalm. Ved trappen pulserer en hjertesplint – her kan monstrene spise.\n\nSvampekamre nær lavaen gror glødepeber i stedet for svampe. Et sted mod sydøst skulle der ligge en gammel krypt …'
+            : 'Vand drypper fra loftet. Overalt glimter ædelstensgeoder i klippen, og fugten får svampene til at gro som aldrig før. Dybest inde, bag tykke mure, står noget meget gammelt og venter.',
+      });
+    }
+    this.floor = depth - 1;
+    return null;
+  }
+
+  ascend(): void {
+    if (this.floor > 0) this.floor -= 1;
+  }
+
+  /** Flyt et monster fra en anden etage hen til spilleren (hjertet eller hjertesplinten). */
+  summon(uid: number): string | null {
+    const here = this.uw;
+    const from = this.allFloors().find((f) => f !== here && f.monsters.some((m) => m.uid === uid));
+    if (!from) return null;
+    if (this.state.raid.active) return 'Ikke midt i et angreb!';
+    const m = from.monsters.find((x) => x.uid === uid)!;
+    from.monsters = from.monsters.filter((x) => x !== m);
+    const stand = neighbors(heartCell(here)).find((n) => isWalkable(here, n)) ?? ladderCell(here) + UW_W;
+    Object.assign(m, { uid: here.nextUid++, cell: stand, from: stand, path: [], task: null, step: 1 });
+    here.monsters.push(m);
+    this.events.emit('log', { text: `${m.name} tramper ${from.depth && from.depth > (here.depth ?? 1) ? 'op' : 'ned'} ad trappen.` });
+    return null;
+  }
+
+  /** Væk vampyren i krypten med tre blodroer. */
+  awakenVampire(cell: number): string | null {
+    const uw = this.uw;
+    if (uw.cells[cell] !== 'v') return null;
+    if (this.allMonsters().some((m) => m.kind === 'vampire')) return 'Sarkofagen er tom. Greven er allerede vågen.';
+    if ((this.inv.beet ?? 0) < 3) return 'Låget er ridset med ét ord: BLOD. Måske tre blodroer kunne gøre det?';
+    this.inv.beet -= 3;
+    const m = spawn(uw, 'vampire', this.rng);
+    const stand = neighbors(cell).find((n) => isWalkable(uw, n));
+    if (stand !== undefined) Object.assign(m, { cell: stand, from: stand });
+    this.events.emit('notice', {
+      title: 'Vampyren vågner',
+      text: `Låget glider til side. ${m.name} sætter sig op, drikker de tre blodroer i én slurk og smiler. "Endelig noget at bide i. Jeg vogter Deres hjerte – om natten. Om dagen sover jeg."\n\n(Vampyren kæmper hårdt, men kun om natten. Han spiser blodroer. Kald ham op til kælderen ved hjertet, så han kan møde eventyrerne.)`,
+    });
+    return null;
+  }
+
   impCost(): number {
-    const imps = this.state.underworld.monsters.filter((m) => m.kind === 'imp').length;
+    const imps = this.allMonsters().filter((m) => m.kind === 'imp').length;
     return balance.underworld.impBaseCost + Math.max(0, imps - balance.underworld.startImps) * balance.underworld.impCostStep;
   }
 
   /** Lok en ny imp op gennem hjertet med en bunke guld. */
   recruitImp(): string | null {
-    const uw = this.state.underworld;
-    const imps = uw.monsters.filter((m) => m.kind === 'imp').length;
-    if (imps >= balance.underworld.maxImps) return 'Hjertet kan ikke huse flere imps';
+    const uw = this.uw;
+    const imps = this.allMonsters().filter((m) => m.kind === 'imp').length;
+    if (imps >= this.maxImps()) return this.upgradeCost() !== null ? 'Hjertet kan ikke huse flere imps – fodr det med guld, så det vokser' : 'Hjertet kan ikke huse flere imps';
     const cost = this.impCost();
     if (this.state.gold < cost) return `En ny imp koster ${cost} guld`;
     this.state.gold -= cost;
@@ -742,20 +851,20 @@ export class Game {
   // ---- Kælderen: byggeri og fælder ----
 
   buildBench(cell: number): string | null {
-    const err = buildBench(this.state.underworld, cell, this.state.gold);
+    const err = buildBench(this.uw, cell, this.state.gold);
     if (!err) this.state.gold -= balance.underworld.benchCost;
     return err;
   }
 
   removeBench(cell: number): boolean {
-    const ok = removeBench(this.state.underworld, cell);
+    const ok = removeBench(this.uw, cell);
     if (ok) this.state.gold += Math.floor(balance.underworld.benchCost / 2);
     return ok;
   }
 
   /** Skift opskrift på en kolbe: Eliksir → Kompost → Slukket. */
   cycleRecipe(cell: number): string | null {
-    const b = benchAt(this.state.underworld, cell);
+    const b = benchAt(this.uw, cell);
     if (!b) return null;
     if (b.paid) return 'Kolben er midt i en portion – vent til den er færdig';
     const order: Array<string | null> = [...RECIPE_ORDER, null];
@@ -769,7 +878,7 @@ export class Game {
       const have = k === 'gold' ? this.state.gold : (this.inv[k] ?? 0);
       if (have < n) return `${TRAPS[type].name} kræver ${n} ${k === 'gold' ? 'guld' : ITEMS[k].name.toLowerCase()}`;
     }
-    const err = placeTrap(this.state.underworld, cell, type);
+    const err = placeTrap(this.uw, cell, type);
     if (err) return err;
     for (const [k, n] of Object.entries(cost)) {
       if (k === 'gold') this.state.gold -= n;
@@ -780,7 +889,7 @@ export class Game {
 
   /** Fjern en fælde og få halvdelen af prisen tilbage. */
   removeTrap(cell: number): boolean {
-    const t = removeTrap(this.state.underworld, cell);
+    const t = removeTrap(this.uw, cell);
     if (!t) return false;
     for (const [k, n] of Object.entries(TRAPS[t.type].cost)) {
       const back = Math.floor(n / 2);
@@ -792,13 +901,14 @@ export class Game {
 
   /** Byg en fangecelle i kælderen. */
   buildJail(cell: number): string | null {
-    const err = buildJail(this.state.underworld, cell, this.state.gold);
+    if (this.floor > 0) return 'Fangeceller hører hjemme i kælderen, hvor heltene kommer';
+    const err = buildJail(this.uw, cell, this.state.gold);
     if (!err) this.state.gold -= balance.underworld.jailCost;
     return err;
   }
 
   prisonerAt(cell: number): Prisoner | undefined {
-    return (this.state.underworld.prisoners ?? []).find((p) => p.cell === cell);
+    return (this.uw.prisoners ?? []).find((p) => p.cell === cell);
   }
 
   /** Løsepenge: fangen sendes hjem, familien betaler – men byen hører om det. */
@@ -810,7 +920,7 @@ export class Game {
     const amount = Math.round(J.ransomMin + this.rng.next() * (J.ransomMax - J.ransomMin));
     this.state.gold += amount;
     this.state.stats.earned += amount;
-    this.state.underworld.prisoners = (this.state.underworld.prisoners ?? []).filter((x) => x !== p);
+    this.uw.prisoners = (this.uw.prisoners ?? []).filter((x) => x !== p);
     this.addSuspicion(J.ransomSuspicion, `${p.name}s familie betalte løsepenge – og nu taler hele egnen om det`);
     this.events.emit('log', { text: `Løsepenge for ${p.name}: ${amount} guld` });
     return null;
@@ -820,7 +930,7 @@ export class Game {
   releasePrisoner(cell: number): string | null {
     const p = this.prisonerAt(cell);
     if (!p) return 'Cellen er tom';
-    this.state.underworld.prisoners = (this.state.underworld.prisoners ?? []).filter((x) => x !== p);
+    this.uw.prisoners = (this.uw.prisoners ?? []).filter((x) => x !== p);
     this.addSuspicion(balance.jail.releaseSuspicion, `En forvirret ${p.kind === 'thief' ? 'tyv' : 'eventyrer'} blev fundet i skoven`);
     this.state.stats.released = (this.state.stats.released ?? 0) + 1;
     return null;
@@ -828,7 +938,7 @@ export class Game {
 
   /** Lås hvælvingen op med den gamle nøgle. Statuen indenfor vågner. */
   openVault(cell: number): string | null {
-    const uw = this.state.underworld;
+    const uw = this.uw;
     if (uw.cells[cell] !== 'Ø') return null;
     if ((this.inv.key ?? 0) < 1) return 'Døren er låst. Nøglehullet er formet som et hjerte. Måske ligger nøglen et sted på gården?';
     setCell(uw, cell, '.');
@@ -850,7 +960,7 @@ export class Game {
   }
 
   openChest(cell: number): string | null {
-    const uw = this.state.underworld;
+    const uw = this.uw;
     if (uw.cells[cell] !== 'X') return null;
     setCell(uw, cell, '.');
     this.inv.moonseed = (this.inv.moonseed ?? 0) + 3;
@@ -865,7 +975,8 @@ export class Game {
 
   /** Flyt dungeon-hjertet til et andet gulvfelt (længere inde = længere vej for heltene). */
   moveHeart(cell: number): string | null {
-    const uw = this.state.underworld;
+    if (this.floor > 0) return 'Hjertesplinten sidder fast i klippen';
+    const uw = this.uw;
     const cost = balance.underworld.moveHeartCost;
     if (uw.cells[cell] !== '.') return 'Hjertet skal stå på almindeligt gulv';
     if (uw.monsters.some((m) => m.cell === cell) || uw.heroes.some((h) => h.cell === cell)) return 'Der står nogen i vejen';
@@ -888,7 +999,7 @@ export class Game {
 
   /** "Den onde hånd": løft et monster og sæt det ned et andet sted. */
   dropMonster(uid: number, cell: number): string | null {
-    const uw = this.state.underworld;
+    const uw = this.uw;
     const m = uw.monsters.find((x) => x.uid === uid);
     if (!m) return null;
     if (!isWalkable(uw, cell)) return 'Monstre kan kun sættes på gulvet';
@@ -902,7 +1013,7 @@ export class Game {
 
   /** Klø og ros et monster: bedre humør (én gang om dagen pr. monster). */
   praise(uid: number): string | null {
-    const m = this.state.underworld.monsters.find((x) => x.uid === uid);
+    const m = this.uw.monsters.find((x) => x.uid === uid);
     if (!m) return null;
     if (m.ko) return `${m.name} er bevidstløs`;
     if (m.praisedDay === this.state.clock.day) return `${m.name} har fået ros i dag – mere bliver mistænkeligt`;

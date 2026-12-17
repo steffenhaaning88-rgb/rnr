@@ -20,6 +20,13 @@ export function inSeason(cropId: string, day: number): boolean {
   return (CROPS[cropId]?.seasons ?? [0, 1, 2, 3]).includes(season(day));
 }
 
+/** Når afgrøden at blive moden, før årstiden skifter til en, den ikke tåler? (uden gødning, vandet hver dag) */
+export function ripensInTime(cropId: string, day: number): boolean {
+  const c = CROPS[cropId];
+  for (let d = day; d <= day + c.daysToGrow; d++) if (!inSeason(cropId, d)) return false;
+  return true;
+}
+
 export interface FarmState {
   coop: boolean;
   hive: boolean;

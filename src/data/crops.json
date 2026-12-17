@@ -39,7 +39,8 @@
     "daysToGrow": 6,
     "seedPrice": 20,
     "seasons": [
-      1
+      1,
+      2
     ],
     "note": "Bruges til at smede imp-våben."
   },

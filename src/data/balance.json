@@ -96,13 +96,13 @@
     "rainChance": 0.22
   },
   "festival": {
-    "everyDays": 14,
+    "everyDays": 28,
     "reputation": 8,
     "suspicion": -10,
     "pumpkinBonus": 4
   },
   "seasons": {
-    "daysPerSeason": 7,
+    "daysPerSeason": 14,
     "names": [
       "Forår",
       "Sommer",

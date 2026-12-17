@@ -88,11 +88,11 @@ describe('måder at sænke mistanken', () => {
 });
 
 describe('gården', () => {
-  it('årstiderne skifter hver 7. dag', () => {
+  it('årstiderne skifter hver 14. dag', () => {
     expect(season(1)).toBe(0);
-    expect(season(8)).toBe(1);
-    expect(season(22)).toBe(3);
-    expect(season(29)).toBe(0);
+    expect(season(15)).toBe(1);
+    expect(season(43)).toBe(3);
+    expect(season(57)).toBe(0);
   });
 
   it('hønsehus giver æg hver morgen', () => {

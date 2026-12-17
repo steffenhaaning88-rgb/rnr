@@ -43,7 +43,7 @@ describe('den udvidede kælder', () => {
 
   it('månerødder kan sås om vinteren med ældgamle frø', () => {
     const g = new Game(newGame());
-    g.state.clock.day = 23;
+    g.state.clock.day = 45;
     g.state.inventory.moonseed = 1;
     expect(g.plant(0, 'potato')).not.toBeNull();
     expect(g.plant(0, 'moonroot')).toBeNull();

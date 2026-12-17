@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import balance from '../data/balance.json';
 import { sfx } from '../audio';
-import { fish, season } from '../sim/farm';
+import { fish, ripensInTime, season } from '../sim/farm';
 import { CROPS, Game, NPCS } from '../sim/game';
 import { friendship, perk } from '../sim/village';
 import { boardMenu, millMenu, npcMenu, sellMenu, townhallMenu } from './menus';
@@ -394,7 +394,8 @@ export class SurfaceScene extends Phaser.Scene {
         if (!p.cropId) {
           const c = CROPS[g.state.seed_choice];
           if (!g.plantable().includes(c.id)) return `${c.name} kan ikke sås nu   Q: skift frø`;
-          return `E: Plant ${c.name.toLowerCase()} (${c.special ? 'ældgammelt frø' : g.seedPrice(c.id) + ' guld'})   Q: skift frø`;
+          const late = ripensInTime(c.id, g.state.clock.day) ? '' : ' – NÅR IKKE AT BLIVE MODEN før årstiden skifter (uden gødning)';
+          return `E: Plant ${c.name.toLowerCase()} (${c.special ? 'ældgammelt frø' : g.seedPrice(c.id) + ' guld'}, ${c.daysToGrow} dage)${late}   Q: skift frø`;
         }
         if (g.isRipe(i)) return 'E: Høst';
         if (!p.watered) return 'E: Vand marken';

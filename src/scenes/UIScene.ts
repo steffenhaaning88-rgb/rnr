@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { isMuted, sfx, toggleMute } from '../audio';
 import { formatTime, Phase } from '../sim/clock';
 import { CROPS } from '../sim/items';
+import { season, seasonName } from '../sim/farm';
 import { currentGoal } from '../sim/goals';
 import { partyDescription } from '../sim/raids';
 import { MONSTERS } from '../sim/underworld';
@@ -477,11 +478,19 @@ export class UIScene extends Phaser.Scene {
 
     const raining = !under && st.weather === 'rain';
     this.dark.setFillStyle(under ? 0x05040a : 0x10142e, under ? 0.62 : Math.min(0.6, darknessAt(st.clock.minute) + (raining ? 0.12 : 0)));
+    const snow = season(st.clock.day) === 3;
     for (const r of this.rain) {
       r.setVisible(raining);
       if (!raining) continue;
-      r.y += (dtMs / 1000) * 520;
-      r.x -= (dtMs / 1000) * 110;
+      if (snow) {
+        r.setSize(3, 3).setFillStyle(0xffffff, 0.8).setAngle(0);
+        r.y += (dtMs / 1000) * 60;
+        r.x += Math.sin((r.y + r.width * 50) / 30) * 0.6;
+      } else {
+        r.setSize(1.5, 9).setFillStyle(0xaac8ff, 0.5).setAngle(12);
+        r.y += (dtMs / 1000) * 520;
+        r.x -= (dtMs / 1000) * 110;
+      }
       if (r.y > H) {
         r.y = -10;
         r.x = Math.random() * (W + 100);
@@ -502,7 +511,7 @@ export class UIScene extends Phaser.Scene {
       .map(([k, n]) => `${SHORT[k]} ${n}`)
       .join('  ');
     this.hud.setText(
-      `${formatTime(st.clock)} · ${PHASE_NAME[g.phase]}${st.weather === 'rain' ? ' · Regn' : ''}${under ? ' · Kælderen' : ''}${speed}\n` +
+      `${formatTime(st.clock)} · ${seasonName(st.clock.day)} · ${PHASE_NAME[g.phase]}${st.weather === 'rain' ? (season(st.clock.day) === 3 ? ' · Sne' : ' · Regn') : ''}${under ? ' · Kælderen' : ''}${speed}\n` +
         `Guld ${st.gold} (skat om ${7 - (st.clock.day % 7)} d: ${g.taxDue()})  Omdømme ${Math.floor(st.reputation)}\nFrø: ${CROPS[st.seed_choice].name}  ${goods}`,
     );
     this.hudBg.setSize(400, this.hud.height + 16);

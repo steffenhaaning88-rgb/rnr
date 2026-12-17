@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import balance from '../data/balance.json';
 import { sfx } from '../audio';
-import { fish } from '../sim/farm';
+import { fish, season } from '../sim/farm';
 import { CROPS, Game, NPCS } from '../sim/game';
 import { friendship, perk } from '../sim/village';
 import { boardMenu, millMenu, npcMenu, sellMenu, townhallMenu } from './menus';
@@ -66,6 +66,8 @@ export class SurfaceScene extends Phaser.Scene {
   private windows: Phaser.GameObjects.Rectangle[] = [];
   private lamps: Array<{ x: number; y: number }> = [];
   private buildings: Array<{ parts: Phaser.GameObjects.Image[]; x0: number; x1: number; y0: number; base: number }> = [];
+  private shownSeason = -1;
+  private seasonVeil!: Phaser.GameObjects.Rectangle;
   private farmProps: { coop?: Phaser.GameObjects.Image; hive?: Phaser.GameObjects.Image } = {};
   private trees: Array<{ img: Phaser.GameObjects.Image; tx: number; ty: number }> = [];
   /** Sat af tastetryk, så korte tryk mellem to frames ikke går tabt. */
@@ -88,6 +90,7 @@ export class SurfaceScene extends Phaser.Scene {
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
     map.createLayer(0, map.addTilesetImage('tiles')!, 0, 0)!.setDepth(-10);
     this.decorateGround();
+    this.seasonVeil = this.add.rectangle(0, 0, MAP_W * TILE, MAP_H * TILE, 0xffffff, 0).setOrigin(0).setDepth(-5.5);
     this.buildWorldObjects();
 
     // Vinduer, der lyser om aftenen.
@@ -193,10 +196,7 @@ export class SurfaceScene extends Phaser.Scene {
           const img = this.add.image(tx * TILE + TILE / 2, ty * TILE + TILE, 'props', frame).setOrigin(0.5, 1).setDepth(ty * TILE + TILE - 2);
           if (ch === 'K') this.farmProps.coop = img;
           if (ch === 'U') this.farmProps.hive = img;
-          if (ch === 'T') {
-            img.setTint(Phaser.Display.Color.GetColor(230 + ((tx * 31 + ty * 17) % 25), 255, 230 + ((tx * 13) % 25)));
-            this.trees.push({ img, tx, ty });
-          }
+          if (ch === 'T') this.trees.push({ img, tx, ty });
           return;
         }
         if (!BUILDING_CHARS.has(ch) || seen.has(`${tx},${ty}`)) return;
@@ -230,6 +230,23 @@ export class SurfaceScene extends Phaser.Scene {
         this.buildings.push({ parts: roofs, x0, x1, y0, base });
       }),
     );
+  }
+
+  /** Årstidens farver: lysegrønt forår, mættet sommer, gyldent efterår og frostklar vinter. */
+  private applySeason(): void {
+    const se = season(this.sim.state.clock.day);
+    if (se === this.shownSeason) return;
+    this.shownSeason = se;
+    const treeTint = [
+      [0xe8ffd8, 0xd8ffd0],
+      [0xffffff, 0xf0fff0],
+      [0xffc070, 0xff9a50],
+      [0xd8e4f0, 0xc8d8e8],
+    ][se];
+    for (const t of this.trees) t.img.setTint(treeTint[(t.tx + t.ty) % 2]);
+    // En tynd farvehinde over jorden (under figurer og rekvisitter): sne om vinteren, guld om efteråret.
+    const [color, alpha] = ([[0xd8ffb0, 0.06], [0xffffff, 0], [0xff9a30, 0.1], [0xf4f8ff, 0.42]] as const)[se];
+    this.seasonVeil.setFillStyle(color, alpha);
   }
 
   /** Gør tag og trækroner gennemsigtige, når spilleren står bag dem. */
@@ -274,6 +291,7 @@ export class SurfaceScene extends Phaser.Scene {
 
     this.drawPlots();
     this.updateOcclusion();
+    this.applySeason();
     this.farmProps.coop?.setAlpha(this.sim.state.farm.coop ? 1 : 0.25);
     this.farmProps.hive?.setAlpha(this.sim.state.farm.hive ? 1 : 0.25);
     const h = this.sim.state.clock.minute / 60;

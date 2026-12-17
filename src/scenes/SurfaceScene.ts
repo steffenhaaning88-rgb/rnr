@@ -70,6 +70,22 @@ export class SurfaceScene extends Phaser.Scene {
   private shownSeason = -1;
   private seasonVeil!: Phaser.GameObjects.Rectangle;
   private farmProps: { coop?: Phaser.GameObjects.Image; hive?: Phaser.GameObjects.Image } = {};
+  private greenhouse: Phaser.GameObjects.Graphics | null = null;
+
+  /** Drivhuset: glasruder over de fire første marker. */
+  private drawGreenhouse(): void {
+    if (!this.sim.state.farm.greenhouse || this.greenhouse) return;
+    const cells = PLOT_CELLS.slice(0, 4);
+    const x0 = Math.min(...cells.map((c) => c.tx)) * TILE, y0 = Math.min(...cells.map((c) => c.ty)) * TILE;
+    const x1 = (Math.max(...cells.map((c) => c.tx)) + 1) * TILE, y1 = (Math.max(...cells.map((c) => c.ty)) + 1) * TILE;
+    const gfx = this.add.graphics().setDepth(y1 + 2);
+    gfx.fillStyle(0xbfe8ff, 0.16).fillRect(x0 - 2, y0 - 14, x1 - x0 + 4, y1 - y0 + 14);
+    gfx.fillStyle(0xe8f8ff, 0.28).fillRect(x0 - 2, y0 - 14, x1 - x0 + 4, 8);
+    gfx.lineStyle(2, 0xdfe8ec, 0.75).strokeRect(x0 - 2, y0 - 14, x1 - x0 + 4, y1 - y0 + 14);
+    gfx.lineStyle(1, 0xdfe8ec, 0.5);
+    for (let x = x0 + TILE / 2; x < x1; x += TILE / 2) gfx.lineBetween(x, y0 - 14, x, y1);
+    this.greenhouse = gfx;
+  }
   private trees: Array<{ img: Phaser.GameObjects.Image; tx: number; ty: number }> = [];
   /** Sat af tastetryk, så korte tryk mellem to frames ikke går tabt. */
   private want: 'E' | 'F' | null = null;
@@ -294,6 +310,7 @@ export class SurfaceScene extends Phaser.Scene {
     this.updateOcclusion();
     this.applySeason();
     this.farmProps.coop?.setAlpha(this.sim.state.farm.coop ? 1 : 0.25);
+    this.drawGreenhouse();
     this.farmProps.hive?.setAlpha(this.sim.state.farm.hive ? 1 : 0.25);
     const h = this.sim.state.clock.minute / 60;
     const lit = h >= 18 || h < 6 ? 0.85 : h >= 17 ? (h - 17) * 0.85 : 0;

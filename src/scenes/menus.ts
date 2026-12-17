@@ -1,7 +1,8 @@
 import { MONSTERS } from '../sim/underworld';
+import { contribute, PROJECTS } from '../sim/town';
 import balance from '../data/balance.json';
 import { sfx } from '../audio';
-import { buyFarmThing, sprinklerCost } from '../sim/farm';
+import { buyFarmThing, FarmThing, farmThingCost, sprinklerCost } from '../sim/farm';
 import { ITEMS, NPCS } from '../sim/game';
 import { Buyer } from '../sim/items';
 import {
@@ -152,7 +153,6 @@ export function townhallMenu(s: Session): void {
   const h = g.state.clock.minute / 60;
   const open = h >= L.openFrom && h < L.openTo;
   const price = g.landPrice();
-  const F = balance.farm;
   const options: MenuOption[] = [
     {
       label: price ? `Køb 4 marker mere (${price} guld)` : 'Der er ikke mere jord til salg',
@@ -164,18 +164,49 @@ export function townhallMenu(s: Session): void {
       disabled: !open,
       run: () => ok(s, donate(g), () => s.dialog('Rådhuset', '"Hvor gavmildt! Det skal stå i avisen." Folk taler pænt om dig.')),
     },
-    {
-      label: g.state.farm.coop ? 'Hønsehus: bygget ✔' : `Byg et hønsehus (${F.coopCost} guld) – ${F.hens} æg om dagen`,
-      disabled: !open || g.state.farm.coop,
-      run: () => ok(s, buyFarmThing(g, 'coop')),
-    },
-    {
-      label: g.state.farm.hive ? 'Bistade: bygget ✔' : `Byg et bistade (${F.hiveCost} guld) – honning, hvis der gror kløver`,
-      disabled: !open || g.state.farm.hive,
-      run: () => ok(s, buyFarmThing(g, 'hive')),
-    },
+    { label: 'Byggeri på gården (hønsehus, bistade, drivhus …)', disabled: !open, run: () => farmBuildMenu(s) },
+    { label: 'Byens byggeprojekter', disabled: !open, run: () => projectsMenu(s) },
   ];
   s.menu('Rådhuset', options, open ? `Skat på næste skattedag: ${g.taxDue()} guld.` : `Rådhuset har åbent kl. ${L.openFrom}–${L.openTo}.`);
+}
+
+const FARM_THINGS: Array<{ id: FarmThing; name: string; what: string }> = [
+  { id: 'coop', name: 'Hønsehus', what: `${balance.farm.hens} æg om dagen` },
+  { id: 'hive', name: 'Bistade', what: 'honning, hvis der gror kløver' },
+  { id: 'greenhouse', name: 'Drivhus', what: 'de 4 første marker gror hele året og tåler hagl' },
+  { id: 'barn', name: 'Lade', what: '2 kompost hver morgen af afgrøderester' },
+  { id: 'hiddenHatch', name: 'Skjult kælderindgang', what: 'ingen kan se dig gå ned i kælderen' },
+];
+
+function farmBuildMenu(s: Session): void {
+  const g = s.sim;
+  s.menu(
+    'Byggeri på gården',
+    FARM_THINGS.map((t) => ({
+      label: g.state.farm[t.id] ? `${t.name}: bygget ✔` : `${t.name} (${farmThingCost(g, t.id)} guld) – ${t.what}`,
+      disabled: !!g.state.farm[t.id],
+      run: () => ok(s, buyFarmThing(g, t.id)),
+    })),
+    'Tømrer Jens tager imod bestillinger.',
+  );
+}
+
+function projectsMenu(s: Session): void {
+  const g = s.sim;
+  const built = g.state.town?.built ?? [];
+  s.menu(
+    'Byens byggeprojekter',
+    PROJECTS.map((p) => {
+      const have = g.state.town?.funds[p.id] ?? 0;
+      if (built.includes(p.id)) return { label: `${p.name}: færdig ✔`, disabled: true };
+      const pay = Math.min(100, p.cost - have);
+      return {
+        label: `${p.name} – ${Math.floor(have)}/${p.cost} · giv ${pay} guld`,
+        run: () => ok(s, contribute(g, p.id, pay), () => s.toast(`Tak for bidraget til ${p.name.toLowerCase()}!`)),
+      };
+    }),
+    PROJECTS.map((p) => `${p.name}: ${p.effect}`).join('\n') + '\n\nNår du har givet det første bidrag, sparer byen selv lidt op hver dag.',
+  );
 }
 
 /** Opslagstavlen: bestillinger fra landsbyboerne. */

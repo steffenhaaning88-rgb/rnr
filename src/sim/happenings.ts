@@ -157,8 +157,8 @@ export const HAPPENINGS: Happening[] = [
         label: 'Håb på det bedste',
         run: () => {
           let lost = 0;
-          for (const p of g.state.plots) {
-            if (p.cropId && !g.state.farm.greenhouse && g.rngChance(0.35)) {
+          for (const [i, p] of g.state.plots.entries()) {
+            if (p.cropId && !g.inGreenhouse(i) && g.rngChance(0.35)) {
               Object.assign(p, { cropId: null, daysGrown: 0, watered: false, fertilized: false });
               lost++;
             }

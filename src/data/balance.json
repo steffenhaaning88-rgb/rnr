@@ -155,7 +155,10 @@
     "hens": 3,
     "hiveCost": 120,
     "sprinklerCost": 350,
-    "impWeaponCost": 90
+    "impWeaponCost": 90,
+    "greenhouseCost": 450,
+    "barnCost": 300,
+    "hiddenHatchCost": 350
   },
   "fishing": {
     "minutes": 60,

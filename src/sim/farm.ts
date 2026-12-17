@@ -52,8 +52,8 @@ export function farmMorning(g: Game): void {
   // Ny årstid: afgrøder, der ikke tåler den, visner.
   if (day > 1 && (day - 1) % SEASON_DAYS === 0) {
     let withered = 0;
-    for (const p of s.plots) {
-      if (p.cropId && !inSeason(p.cropId, day)) {
+    for (const [i, p] of s.plots.entries()) {
+      if (p.cropId && !inSeason(p.cropId, day) && !g.inGreenhouse(i)) {
         Object.assign(p, { cropId: null, daysGrown: 0, watered: false, fertilized: false });
         withered++;
       }
@@ -76,6 +76,7 @@ export function farmMorning(g: Game): void {
   if (autoWater) for (const p of s.plots) if (p.cropId) p.watered = true;
   if (s.weather === 'rain') g.events.emit('log', { text: 'Det regner i dag – markerne vander sig selv' });
 
+  if (f.barn) g.inv.compost = (g.inv.compost ?? 0) + 2;
   if (f.coop) {
     const eggs = balance.farm.hens;
     g.inv.egg = (g.inv.egg ?? 0) + eggs;
@@ -97,14 +98,23 @@ export function sprinklerCost(g: Game): number {
   return perk(g, 'torben', 10) ? Math.round(balance.farm.sprinklerCost / 2) : balance.farm.sprinklerCost;
 }
 
-export function buyFarmThing(g: Game, what: 'coop' | 'hive' | 'sprinkler'): string | null {
+export type FarmThing = 'coop' | 'hive' | 'sprinkler' | 'greenhouse' | 'barn' | 'hiddenHatch';
+
+export function farmThingCost(g: Game, what: FarmThing): number {
+  const F = balance.farm;
+  return { coop: F.coopCost, hive: F.hiveCost, sprinkler: sprinklerCost(g), greenhouse: F.greenhouseCost, barn: F.barnCost, hiddenHatch: F.hiddenHatchCost }[what];
+}
+
+export function buyFarmThing(g: Game, what: FarmThing): string | null {
   const f = g.state.farm;
   if (f[what]) return 'Det har du allerede';
-  const cost = what === 'coop' ? balance.farm.coopCost : what === 'hive' ? balance.farm.hiveCost : sprinklerCost(g);
+  const cost = farmThingCost(g, what);
   if (g.state.gold < cost) return `Det koster ${cost} guld`;
   g.state.gold -= cost;
   f[what] = true;
-  const name = { coop: 'Hønsehuset', hive: 'Bistadet', sprinkler: 'Vandingsanlægget' }[what];
+  const name = {
+    coop: 'Hønsehuset', hive: 'Bistadet', sprinkler: 'Vandingsanlægget', greenhouse: 'Drivhuset', barn: 'Laden', hiddenHatch: 'Den skjulte kælderindgang',
+  }[what];
   g.events.emit('log', { text: `${name} er bygget (${cost} guld)` });
   return null;
 }

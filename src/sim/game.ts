@@ -7,6 +7,7 @@ import { maybeScheduleRaid, newRaidState, partyDescription, RaidState, tickRaid 
 import { farmMorning, freshFarm, FarmState, inSeason, season } from './farm';
 import { bridgeBuilderReached, currentGoal, GOALS, shadowLordReached } from './goals';
 import { HAPPENING_BY_ID, pickHappening } from './happenings';
+import { hasProject, isMarketDay, nextStory, townMorning, TownState } from './town';
 import { Rng } from './rng';
 import { changeSuspicion, clamp, SuspicionState } from './suspicion';
 import { addFriendship, isDormant, Order, perk, runCharity, updateOrders } from './village';
@@ -71,6 +72,8 @@ export interface GameState {
   nextOrderId?: number;
   /** Natten (dag), hvor monstrene laver hemmelig velgørenhed kl. 03. */
   charityNight?: number | null;
+  /** Byens fælles byggeprojekter. */
+  town?: TownState;
   /** Dybere etager (indeks 0 = etage 2). */
   floors?: UnderworldState[];
   /** Hjertets niveau: 1–3. Højere niveau = flere imps og adgang til dybere etager. */
@@ -317,6 +320,8 @@ export class Game {
       this.addSuspicion(balance.jail.dailySuspicion, `${p.name}s familie leder stadig efter ham`);
     }
     updateOrders(this, (item) => !CROPS[item] || inSeason(item, s.clock.day));
+    townMorning(this);
+    if (isMarketDay(this)) this.events.emit('log', { text: 'Markedsdag! Folk fra Lundby betaler 25 % mere i dag.' });
     this.yearMorning();
     // En hændelse, der ikke blev besvaret i går, afgøres med det sidste (forsigtige) valg.
     if (s.happening) this.resolveHappening(-1);
@@ -341,7 +346,7 @@ export class Game {
       this.addSuspicion(balance.festival.suspicion, 'Høstfest – byen har andet at tænke på');
     }
     const hadRaid = !!s.raid.pending;
-    maybeScheduleRaid(s.raid, s.clock.day, this.wealth(), s.suspicion.value, this.rng, perk(this, 'astrid', 10));
+    maybeScheduleRaid(s.raid, s.clock.day, this.wealth() * (hasProject(this, 'inn') ? 1.3 : 1), s.suspicion.value, this.rng, perk(this, 'astrid', 10));
     if (!hadRaid && s.raid.pending && perk(this, 'astrid', 3)) {
       s.raid.pending.known = true;
       this.events.emit('log', { text: `Kroejer Astrid sender bud: eventyrere er på vej (${partyDescription(s.raid.pending.party, s.raid.pending.named)})` });
@@ -434,7 +439,7 @@ export class Game {
     const evidence = balance.inspection.evidence.filter((k) => (this.inv[k] ?? 0) > 0);
     if (s.suspicion.value >= 30 || evidence.length) {
       for (const k of evidence) this.inv[k] = 0;
-      this.addSuspicion(6, 'Broder Malthes forhør: "De sveder, landmand."');
+      this.addSuspicion(s.flags?.vagnSworn ? 2 : 6, s.flags?.vagnSworn ? 'Forhøret – men Kaptajn Vagn står inde for dig' : 'Broder Malthes forhør: "De sveder, landmand."');
       this.events.emit('notice', {
         title: 'Forhør',
         text: `Broder Malthe stiller spørgsmål i en hel time.${evidence.length ? ' Han finder ' + evidence.map((k) => ITEMS[k].name.toLowerCase()).join(' og ') + ' og tager det med.' : ''} "Vi ses igen."`,
@@ -521,11 +526,16 @@ export class Game {
     return this.state.seed_choice;
   }
 
-  /** Frø, der kan sås lige nu (årstid, og særlige frø kun hvis man har dem). */
+  /** De fire første marker står i drivhuset, hvis det er bygget. */
+  inGreenhouse(plotIndex: number): boolean {
+    return !!this.state.farm.greenhouse && plotIndex < 4;
+  }
+
+  /** Frø, der kan sås lige nu (årstid – alle i drivhuset – og særlige frø kun hvis man har dem). */
   plantable(): string[] {
     const day = this.state.clock.day;
     return Object.values(CROPS)
-      .filter((c) => inSeason(c.id, day) && (!c.special || (this.inv.moonseed ?? 0) > 0))
+      .filter((c) => (inSeason(c.id, day) || this.state.farm.greenhouse) && (!c.special || (this.inv.moonseed ?? 0) > 0))
       .map((c) => c.id);
   }
 
@@ -534,7 +544,7 @@ export class Game {
     const crop = CROPS[cropId];
     if (!p || !crop) return 'Ukendt mark eller afgrøde';
     if (this.isPlotLocked(plotIndex)) return 'Den jord er ikke din endnu – køb den på rådhuset';
-    if (!inSeason(cropId, this.state.clock.day)) return `${crop.name} kan ikke sås om ${['foråret', 'sommeren', 'efteråret', 'vinteren'][season(this.state.clock.day)]}`;
+    if (!inSeason(cropId, this.state.clock.day) && !this.inGreenhouse(plotIndex)) return `${crop.name} kan ikke sås om ${['foråret', 'sommeren', 'efteråret', 'vinteren'][season(this.state.clock.day)]}`;
     if (crop.special) {
       if ((this.inv.moonseed ?? 0) < 1) return 'Du har ingen ældgamle frø';
       if (this.phase !== 'day') return 'Man planter ikke i mørke – det ser mistænkeligt ud';
@@ -597,6 +607,7 @@ export class Game {
     let f = 1;
     if (item.buyer === 'freja') f += perk(this, 'freja', 6) ? 0.2 : perk(this, 'freja', 3) ? 0.1 : 0;
     if (item.buyer === 'torben' && perk(this, 'torben', 3)) f += 0.15;
+    if ((item.buyer === 'stall' || item.buyer === 'freja') && isMarketDay(this)) f += 0.25;
     return Math.round(item.price * f);
   }
 
@@ -648,6 +659,8 @@ export class Game {
     if (n.minSuspicion !== undefined && this.state.suspicion.value < n.minSuspicion) return false;
     if (npcId === 'ida' && this.state.flags?.[`idaAway${this.state.clock.day}`]) return false;
     if (npcId === 'malthe' && !this.state.inquisitor?.present) return false;
+    // Skolen: Ida er i skole på hverdage kl. 9–14.
+    if (npcId === 'ida' && hasProject(this, 'school') && this.state.clock.day % 7 < 5 && this.state.clock.minute < 14 * 60) return false;
     const h = this.state.clock.minute / 60;
     const { from, to } = n.schedule;
     return from < to ? h >= from && h < to : h >= from || h < to; // skema hen over midnat
@@ -665,6 +678,8 @@ export class Game {
   /** Spilleren gik ned gennem lemmen – så nogen det? */
   witnessHatch(seenBy: string[]): void {
     const S = balance.social;
+    if (this.state.farm.hiddenHatch) return;
+    if (seenBy.includes('malthe')) this.addSuspicion(8, 'Broder Malthe så dig gå ned i en skjult lem');
     if (seenBy.includes('vagn') && !perk(this, 'vagn', 10)) this.addSuspicion(S.seenByVagn, 'Kaptajn Vagn så dig forsvinde ned i en lem');
     if (seenBy.includes('ida') && !perk(this, 'ida', 3)) this.addSuspicion(S.seenByIda, 'Lille Ida fortæller alle om lemmen ved dit hus');
   }
@@ -694,6 +709,8 @@ export class Game {
       s.reputation = clamp(s.reputation + def.reputationPerDailyTalk);
       this.events.emit('log', { text: `En hyggelig snak med ${def.name} (+omdømme)` });
     }
+    const story = nextStory(this, npcId);
+    if (story) this.events.emit('notice', story);
     return { name: def.name, line };
   }
 

@@ -171,10 +171,10 @@ export const GOALS: Goal[] = [
   },
   {
     id: 'ending',
-    text: 'Vælg din vej: Skyggernes Herre eller Brobyggeren',
-    hint: 'Herre: tjen 8.000 guld med mistanke under 40. Brobygger: omdømme 90, venskab med alle fire, 3 × Catch & Release og ingen forsvundne helte.',
+    text: 'Træf dit endelige valg ved Ur-porten (år 3)',
+    hint: 'Ur-porten står dybt i Krystalgrotterne (etage 3). Den vågner i år 3. Skyggernes vej: 8.000 guld og lav mistanke. Brobyggerens vej: omdømme 80, gode venner og Catch & Release. Eller det stille liv.',
     reward: 0,
-    done: (s) => !!s.flags?.ending,
+    done: (s) => !!s.flags?.finished,
   },
 ];
 

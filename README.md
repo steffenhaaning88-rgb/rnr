@@ -107,3 +107,18 @@ H viser en hjælpeskærm med alle taster. N slår lyden fra/til.
     flyt hjertet.
   - *Musik:* genereret dag-, nat-, kælder- og angrebsmusik.
 
+- **18/12: Et længere spil (3 år) ✔**
+  - *Hændelser:* næsten hver morgen sker der noget med et valg – vandrende købmand, svampesyge, Lille Ida faret
+    vild i kælderen, haglvejr, forelskede imps, en bard, en fortabt eventyrer, ulve, skatterevision, hedebølge m.m.
+  - *Navngivne helte:* helte, der slipper væk, vender tilbage med titler ("den Hævngerrige", "den Arrede") og
+    bliver stærkere. Heltelauget vokser, når helte forsvinder, og grupperne bliver større i år 2 og 3.
+  - *Inkvisitoren:* Broder Malthe kommer i år 2, holder forhør hver onsdag og ser dig, hvis du går ned i lemmen.
+    Holder du mistanken under 15 i en uge, rejser han – men han vender tilbage i år 3 med paladiner.
+  - *Dybere etager:* fodr hjertet med guld (niveau 2 og 3) – flere imps og adgang til Glødehulerne (lava, jernmalm,
+    glødepeber, salamander, vampyrens krypt) og Krystalgrotterne (ædelstensgeoder, fugt, Ur-porten). Monstre kan
+    kaldes mellem etagerne ved hjertet og hjertesplinterne. Nye opskrifter: smedje (imp-våben af jern) og ildbryg.
+  - *Byen udvikler sig:* byggeprojekter på rådhuset (stenbro med markedsdag om lørdagen, skole, værelser på kroen),
+    drivhus, lade og skjult kælderindgang på gården, og personlige historier ved 3, 6 og 9 hjerter for hver person.
+  - *År og finale:* årsopgørelse ved hvert årsskifte (56 dage). I år 3 vågner Ur-porten: vælg Skyggernes Herre,
+    Brobyggeren eller Det stille liv. De to første kalder korstoget frem – stop Broder Malthe for at vinde.
+    Bagefter kan du spille videre eller starte **næste generation** med en arv fra den gamle gård.

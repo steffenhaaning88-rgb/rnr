@@ -51,5 +51,20 @@
       "Hellige Helga",
       "Brodersen den Lysende"
     ]
+  },
+  {
+    "id": "malthe",
+    "name": "Inkvisitor",
+    "hp": 220,
+    "damagePerMinute": 1.8,
+    "minutesPerCell": 3,
+    "armor": 0.6,
+    "disarmChance": 0.4,
+    "goal": "plunder",
+    "fleeBelow": 0.15,
+    "sleepFactor": 0.5,
+    "names": [
+      "Broder Malthe"
+    ]
   }
 ]

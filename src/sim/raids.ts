@@ -47,6 +47,8 @@ export interface RaidState {
   guild?: number;
   /** År 3: der er altid en paladin med. */
   alwaysPaladin?: boolean;
+  /** Korstogets udfald: blev inkvisitoren stoppet? */
+  finale?: 'won' | 'lost' | null;
 }
 
 export const NEMESIS_TITLE = ['', 'den Hævngerrige', 'den Arrede', 'den Ustoppelige'];
@@ -67,7 +69,9 @@ export function maybeScheduleRaid(raid: RaidState, day: number, wealth: number, 
   const guild = raid.guild ?? 0;
   const chance = Math.min(R.maxChance + 0.15, R.baseChance + wealth / R.wealthDivisor + suspicion / 400 + guild * 0.02);
   if (!rng.chance(chance)) return;
-  const size = Math.max(1, (day < 8 ? 1 : day < 16 ? 2 : 3) + Math.floor(guild / 4) - (smaller ? 1 : 0));
+  // År 2 og 3: større grupper.
+  const yearBonus = day > 112 ? 2 : day > 56 ? 1 : 0;
+  const size = Math.min(5, Math.max(1, (day < 8 ? 1 : day < 16 ? 2 : 3) + yearBonus + Math.min(2, Math.floor(guild / 5)) - (smaller ? 1 : 0)));
   const party: string[] = [];
   for (let i = 0; i < size; i++) party.push(rng.chance(0.5) ? 'warrior' : 'thief');
   // Ved høj mistanke sender byen en paladin med.
@@ -273,7 +277,8 @@ export function resolveRaid(raid: RaidState, uw: UnderworldState, ctx: UwContext
     const lvl = h.level ?? 0;
     const who = `${heroTitle(h.name, lvl)} (${def.name.toLowerCase()})`;
     const known = raid.nemeses.find((n) => n.name === h.name);
-    if (h.escaped) {
+    if (h.kind === 'malthe') raid.finale = h.escaped ? 'lost' : 'won';
+    if (h.escaped && h.kind !== 'malthe') {
       // Han kommer igen – stærkere og med en historie at fortælle i heltelauget.
       if (known) known.level = Math.min(3, known.level + 1);
       else raid.nemeses.push({ name: h.name, kind: h.kind, level: 1 });

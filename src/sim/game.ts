@@ -72,6 +72,10 @@ export interface GameState {
   nextOrderId?: number;
   /** Natten (dag), hvor monstrene laver hemmelig velgørenhed kl. 03. */
   charityNight?: number | null;
+  /** Hvilken generation af slægten, der driver gården (1 = den første). */
+  generation?: number;
+  /** Statistik ved årets start – til årsopgørelsen. */
+  yearStart?: Record<string, number>;
   /** Byens fælles byggeprojekter. */
   town?: TownState;
   /** Dybere etager (indeks 0 = etage 2). */
@@ -110,6 +114,7 @@ export type GameEvents = {
   goal: { text: string; reward: number };
   gameOver: { day: number };
   yearEnd: { year: number };
+  finale: { title: string; text: string };
 };
 
 const freshPlot = (): Plot => ({ cropId: null, daysGrown: 0, watered: false });
@@ -216,6 +221,7 @@ export class Game {
       tickRaid(this.state.raid, this.state.underworld, this.uwCtx, this.raidDay(), c.minute);
       if (wasActive && !this.state.raid.active && this.state.raid.report) {
         this.events.emit('raidReport', { lines: this.state.raid.report });
+        this.checkFinale();
       }
       const phase = phaseAt(c.minute);
       if (phase !== prevPhase) this.events.emit('phase', { phase, clock: { ...c } });
@@ -228,8 +234,8 @@ export class Game {
     const s = this.state;
     if (!s.flags?.ending) {
       const ending = shadowLordReached(s) ? 'shadow' : bridgeBuilderReached(s) ? 'bridge' : null;
-      if (ending) {
-        s.flags = { ...(s.flags ?? {}), ending: true, [ending]: true };
+      if (ending && !s.flags?.[ending]) {
+        s.flags = { ...(s.flags ?? {}), [ending]: true };
         this.events.emit('notice', ENDINGS[ending]);
       }
     }
@@ -321,6 +327,8 @@ export class Game {
     }
     updateOrders(this, (item) => !CROPS[item] || inSeason(item, s.clock.day));
     townMorning(this);
+    // Heltelauget glemmer langsomt.
+    if (s.raid.guild) s.raid.guild = Math.max(0, s.raid.guild - 0.1);
     if (isMarketDay(this)) this.events.emit('log', { text: 'Markedsdag! Folk fra Lundby betaler 25 % mere i dag.' });
     this.yearMorning();
     // En hændelse, der ikke blev besvaret i går, afgøres med det sidste (forsigtige) valg.
@@ -406,6 +414,7 @@ export class Game {
     const inq = s.inquisitor;
     if ((day - 1) % yearLen === 0 && day > 1) {
       this.events.emit('yearEnd', { year: y - 1 });
+      this.yearSummary(y - 1);
       if (y === 2 || y === 3) {
         inq.present = true;
         inq.calmDays = 0;
@@ -429,6 +438,124 @@ export class Game {
         text: '"Måske tog jeg fejl," mumler Broder Malthe og rider ud af byen. Men han kigger sig tilbage over skulderen.',
       });
     }
+  }
+
+  private yearSummary(year: number): void {
+    const s = this.state;
+    const a = s.yearStart ?? {};
+    const d = (k: string) => (s.stats[k] ?? 0) - (a[k] ?? 0);
+    const next = [
+      '',
+      'År 2 bliver hårdere: heltelauget er blevet opmærksomt på Solbakke, grupperne bliver større – og der går rygter om en inkvisitor.',
+      'År 3 er det sidste kapitel. Ur-porten dybt i Krystalgrotterne vågner. Her skal du træffe dit endelige valg.',
+      'Historien er fortalt – men gården lever videre.',
+    ][Math.min(3, year)];
+    this.events.emit('notice', {
+      title: `År ${year} er gået`,
+      text:
+        `Tjent: ${Math.round(d('earned'))} guld · eventyrere overmandet: ${d('captured')} · sluppet fri: ${d('released')} · ` +
+        `monstre: ${this.allMonsters().length} · hjertets niveau: ${this.heartLevel()} · omdømme: ${Math.round(s.reputation)}.\n\n${next}`,
+    });
+    s.yearStart = { ...s.stats };
+  }
+
+  // ---- Finalen: Ur-porten ----
+
+  /** Kan Ur-porten bruges? (år 3, og ikke allerede afgjort eller i gang) */
+  gateStatus(): 'sealed' | 'open' | 'pending' | 'cooldown' | 'done' {
+    const s = this.state;
+    if (s.flags?.finished) return 'done';
+    if (s.flags?.finalePending) return 'pending';
+    if (this.year() < 3) return 'sealed';
+    if ((s.stats.finaleRetry ?? 0) > s.clock.day) return 'cooldown';
+    return 'open';
+  }
+
+  finaleRequirements(): Record<FinalePath, { ok: boolean; why: string }> {
+    const s = this.state;
+    const friends = ['henrik', 'astrid', 'freja', 'torben', 'ida', 'vagn'].filter((id) => (s.npcs[id]?.friendship ?? 0) >= 7).length;
+    return {
+      shadow: { ok: (s.stats.earned ?? 0) >= 8000 && s.suspicion.value < 50, why: '8.000 guld tjent i alt, mistanke under 50' },
+      bridge: { ok: s.reputation >= 80 && friends >= 4 && (s.stats.released ?? 0) >= 3, why: 'omdømme 80, 4 venner (7♥), 3 × Catch & Release' },
+      quiet: { ok: true, why: '' },
+    };
+  }
+
+  /** Vælg slutningen ved Ur-porten. Skygge- og brobygger-vejen kalder korstoget frem. */
+  chooseFinale(path: FinalePath): string | null {
+    const s = this.state;
+    if (this.gateStatus() !== 'open') return 'Porten er ikke klar';
+    const req = this.finaleRequirements()[path];
+    if (!req.ok) return `Endnu ikke: ${req.why}`;
+    s.flags = { ...(s.flags ?? {}), [`path_${path}`]: true };
+    if (path === 'quiet') {
+      this.finishGame('quiet');
+      return null;
+    }
+    if (s.raid.active) return 'Ikke midt i et angreb!';
+    s.flags.finalePending = true;
+    const tonight = s.clock.minute < 23 * 60 && s.clock.minute >= 6 * 60;
+    s.raid.pending = {
+      day: tonight ? s.clock.day : s.clock.day + 1,
+      party: ['malthe', 'paladin', 'paladin', 'warrior'],
+      known: true,
+      named: [{ slot: 0, name: 'Broder Malthe', level: 0 }],
+    };
+    s.raid.finale = null;
+    this.events.emit('notice', {
+      title: 'Porten brøler',
+      text:
+        'Ur-porten flammer op i violet lys, og hele Solbakke ryster. Oppe på torvet råber Broder Malthe: "Nu! Nu har jeg beviset!"\n\n' +
+        `${tonight ? 'I nat' : 'I morgen nat'} kommer korstoget: inkvisitoren selv, to paladiner og en kriger. Stop Broder Malthe, før han når hjertet – så er din vej sikret.`,
+    });
+    return null;
+  }
+
+  /** Efter korstoget: vundet eller tabt? */
+  private checkFinale(): void {
+    const s = this.state;
+    if (!s.flags?.finalePending || !s.raid.finale) return;
+    const won = s.raid.finale === 'won';
+    s.raid.finale = null;
+    s.flags = { ...s.flags, finalePending: false };
+    const path: FinalePath = s.flags.path_shadow ? 'shadow' : 'bridge';
+    if (won) {
+      this.finishGame(path);
+      return;
+    }
+    s.flags = { ...s.flags, path_shadow: false, path_bridge: false };
+    s.stats.finaleRetry = s.clock.day + 7;
+    this.addSuspicion(25, 'Broder Malthe slap væk og råber om djævle på torvet');
+    this.events.emit('notice', {
+      title: 'Korstoget mislykkedes – for jer begge',
+      text: 'Broder Malthe slap væk i mørket. Porten lukker sig igen med et suk. Om en uge kan du prøve igen – hvis byen ikke kommer først.',
+    });
+  }
+
+  private finishGame(path: FinalePath): void {
+    const s = this.state;
+    s.flags = { ...(s.flags ?? {}), finished: true, [`ending_${path}`]: true, ending: true };
+    s.stats.endings = (s.stats.endings ?? 0) + 1;
+    this.events.emit('finale', FINALES[path]);
+  }
+
+  inheritance(): number {
+    return Math.max(100, Math.min(1000, Math.round(this.state.gold * 0.2)));
+  }
+
+  /** Næste generation: en ny gård med en lille arv fra den gamle. */
+  nextGeneration(): GameState {
+    const s = this.state;
+    const fresh = newGame(Math.floor(this.rngNext() * 100000));
+    const inheritance = this.inheritance();
+    fresh.gold += inheritance;
+    fresh.generation = (s.generation ?? 1) + 1;
+    fresh.inventory.moonseed = (fresh.inventory.moonseed ?? 0) + 1;
+    fresh.reputation = clamp(fresh.reputation + 10);
+    const lastPath = (['shadow', 'bridge', 'quiet'] as FinalePath[]).find((p) => s.flags?.[`ending_${p}`]) ?? 'quiet';
+    fresh.flags = { ...(fresh.flags ?? {}), [`ancestor_${lastPath}`]: true, intro: true };
+    fresh.stats.inheritance = inheritance;
+    return fresh;
   }
 
   /** Inkvisitorens ugentlige forhør (onsdag kl. 14). */
@@ -1064,14 +1191,43 @@ const ENDINGS = {
     text:
       'Solbakke ved det ikke, men byen er din. Apoteket lever af dine eliksirer, smeden af dine "fund", og kroen af de ' +
       'eventyrere, der aldrig rigtig finder din gård. Borgmester Henrik takker dig for dine flotte græskar.\n\n' +
-      'Du kan spille videre, så længe du vil.',
+      'Men historien er ikke slut: dybt i Krystalgrotterne venter Ur-porten. I år 3 skal du træffe dit endelige valg.',
   },
   bridge: {
     title: 'Slutning: Brobyggeren',
     text:
       'En morgen står hele Solbakke ved lemmen – ikke med fakler, men med kurve. Imps hjælper ved høstfesten, Myconiden ' +
       'giver sporer til Frejas søvnløse kunder, og Lille Ida har endelig fundet sin monsterhule. Overfladen og dybet er venner.\n\n' +
-      'Du kan spille videre, så længe du vil.',
+      'Men historien er ikke slut: dybt i Krystalgrotterne venter Ur-porten. I år 3 skal du træffe dit endelige valg.',
+  },
+};
+
+export type FinalePath = 'shadow' | 'bridge' | 'quiet';
+
+const FINALES: Record<FinalePath, { title: string; text: string }> = {
+  shadow: {
+    title: 'Slutning: Skyggernes Herre',
+    text:
+      'Broder Malthe ligger bundet ved dit hjerte, og Ur-porten åbner sig for dig alene. Gennem den strømmer en kraft, der er ældre end Solbakke.\n\n' +
+      'Om dagen er du stadig den flinke landmand med de store græskar. Om natten hersker du over tre etager af monstre, og hver eneste helt i landet ' +
+      'har lært at undgå vejen forbi din gård. Inkvisitoren? Han tørrer nu glas på Den Gyldne Gås og husker ingenting.\n\n' +
+      'Byen er din. Ingen ved det. Præcis som det skal være.',
+  },
+  bridge: {
+    title: 'Slutning: Brobyggeren',
+    text:
+      'Da korstoget er stoppet, sætter du dig ved siden af den bundne inkvisitor og forklarer alt. Om svampene, om imps, der elsker at grave, ' +
+      'og om hjertet, der bare vil have nogen at passe på.\n\n' +
+      'Næste morgen åbner du lemmen for hele Solbakke. Henrik holder tale, Ida klipper snoren, og Broder Malthe – efter lang tøven – ' +
+      'smager sin første glødepeber. Ur-porten forsegles med en blomsterkrans.\n\nOverfladen og dybet er venner. Det har aldrig set sådan ud før.',
+  },
+  quiet: {
+    title: 'Slutning: Det stille liv',
+    text:
+      'Du lægger hånden på Ur-porten og beder den tage det hele tilbage. Én efter én vinker dine monstre farvel og går gennem det violette lys. ' +
+      'Snørkel vender sig om i døren og rækker tunge.\n\n' +
+      'Hjertet bliver til en almindelig sten. Kælderen bliver til en kælder. Du dyrker kartofler, går på markedsdag og bliver gammel i Solbakke.\n\n' +
+      'Nogle nætter synes du stadig, du kan høre gravning langt under jorden.',
   },
 };
 

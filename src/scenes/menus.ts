@@ -307,6 +307,47 @@ function summonMenu(s: Session): void {
   s.menu('Kald et monster', options.slice(0, 9), 'Hvem skal komme herhen?');
 }
 
+/** Ur-porten: spillets endelige valg. */
+export function gateMenu(s: Session): void {
+  const g = s.sim;
+  const st = g.gateStatus();
+  if (st === 'sealed') {
+    s.dialog('Ur-porten', 'En port af sort sten, ældre end alt andet hernede. I midten et hjerteformet segl, og over det tre streger: III.\n\nDen sover endnu. (Den vågner i år 3.)');
+    return;
+  }
+  if (st === 'pending') {
+    s.dialog('Ur-porten', 'Porten brummer utålmodigt. Korstoget er på vej – stop Broder Malthe!');
+    return;
+  }
+  if (st === 'cooldown') {
+    s.dialog('Ur-porten', `Porten er lukket efter det mislykkede korstog. Prøv igen dag ${g.state.stats.finaleRetry}.`);
+    return;
+  }
+  if (st === 'done') {
+    s.dialog('Ur-porten', 'Porten er stille. Din historie er fortalt.');
+    return;
+  }
+  const req = g.finaleRequirements();
+  s.menu(
+    'Ur-porten',
+    [
+      {
+        label: req.shadow.ok ? 'Åbn porten og tag magten (Skyggernes Herre)' : `Skyggernes Herre: ${req.shadow.why}`,
+        disabled: !req.shadow.ok,
+        run: () => ok(s, g.chooseFinale('shadow')),
+      },
+      {
+        label: req.bridge.ok ? 'Forsegl porten og vis byen sandheden (Brobyggeren)' : `Brobyggeren: ${req.bridge.why}`,
+        disabled: !req.bridge.ok,
+        run: () => ok(s, g.chooseFinale('bridge')),
+      },
+      { label: 'Send monstrene hjem og lev stille (Det stille liv)', run: () => ok(s, g.chooseFinale('quiet')) },
+      { label: 'Ikke endnu' },
+    ],
+    'Porten er vågen. Violet lys pulserer i takt med dit hjerte – og med det røde hjerte i kælderen. Det er tid til at vælge.',
+  );
+}
+
 /** Fangecellen: løsepenge eller løsladelse. */
 export function jailMenu(s: Session, cell: number): void {
   const g = s.sim;

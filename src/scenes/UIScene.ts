@@ -6,7 +6,8 @@ import { season, seasonName } from '../sim/farm';
 import { currentGoal } from '../sim/goals';
 import { partyDescription } from '../sim/raids';
 import { MONSTERS } from '../sim/underworld';
-import { getSession, MenuOption, Session, SPEEDS } from './shared';
+import { getSession, MenuOption, SAVE_KEY, Session, SPEEDS } from './shared';
+import { gateMenu } from './menus';
 
 const W = 960, H = 540;
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: '#f3ead7' };
@@ -177,6 +178,26 @@ export class UIScene extends Phaser.Scene {
     ev.on('newDay', ({ day }) => this.toast(`Dag ${day} begynder · spillet er gemt`, false));
     ev.on('raidReport', ({ lines }) => s.dialog('Rapport fra kælderen', lines.join('\n')));
     ev.on('notice', ({ title, text }) => s.dialog(title, text));
+    s.events.on('gate', () => gateMenu(s));
+    ev.on('finale', ({ title, text }) => {
+      s.dialog(title, text);
+      this.pendingHappening = () =>
+        s.menu(
+          'Hvad nu?',
+          [
+            { label: 'Spil videre på gården', run: () => s.toast('Gården er din, så længe du vil') },
+            {
+              label: 'Næste generation: en ny gård med en arv',
+              run: () => {
+                const next = s.sim.nextGeneration();
+                localStorage.setItem(SAVE_KEY, JSON.stringify(next));
+                location.reload();
+              },
+            },
+          ],
+          `Generation ${s.sim.state.generation ?? 1} er slut. Den næste arver ${s.sim.inheritance()} guld, et ældgammelt frø og familiens gode (eller onde) navn.`,
+        );
+    });
     ev.on('happening', ({ title, text, choices }) => {
       const show = () =>
         s.menu(
@@ -259,6 +280,20 @@ export class UIScene extends Phaser.Scene {
     this.gameOver.setData('text', t2);
     if (s.sim.state.gameOver) this.showGameOver();
 
+    const gen = s.sim.state.generation ?? 1;
+    if (gen > 1 && !s.sim.state.flags?.genIntro) {
+      s.sim.state.flags = { ...(s.sim.state.flags ?? {}), genIntro: true };
+      const f = s.sim.state.flags;
+      const how = f.ancestor_shadow
+        ? 'Folk i Solbakke hilser høfligt – lidt for høfligt. Din forgænger var en meget respekteret landmand. Meget.'
+        : f.ancestor_bridge
+          ? 'Hele Solbakke kender din families navn. Henrik har hængt et billede af din forgænger op på rådhuset.'
+          : 'Din forgænger levede et stille liv her. Men kælderen … kælderen banker igen.';
+      s.dialog(
+        `Generation ${gen}`,
+        `Du arver gården efter din forgænger: ${s.sim.state.stats.inheritance ?? 0} guld, et ældgammelt frø og en kælder, der aldrig rigtig blev tom.\n\n${how}`,
+      );
+    }
     if (this.registry.get('freshGame') && !s.sim.state.flags?.intro) {
       s.sim.state.flags = { ...(s.sim.state.flags ?? {}), intro: true };
       s.dialog(

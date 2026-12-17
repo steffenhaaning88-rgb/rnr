@@ -25,6 +25,29 @@ npm run build    # bygger til dist/
 
 ## Styring
 
+**Overalt:** WASD/piletaster: gå · E/mellemrum: handling · Tab: hvorfor mistanke? · P: pause · 1/2/3: tidshastighed · H: hjælp · N: lyd
+
+Menuer vælges med piletaster + E, tal 1–9, mus eller touch. Esc lukker.
+
+**På overfladen:** Q: skift frø (efter årstid). E ved en person åbner en menu: snak, gaver og personens særlige muligheder.
+Salgsboden, rådhuset (jord, donation, hønsehus, bistade), opslagstavlen (bestillinger), dammen (fiskeri) og den gamle mølle (falske spor).
+
+**I kælderen:** G: grav · K: svampekammer · B: destillerkolbe · J: fangecelle · T/V/U/F: spore-mine, slyngplante, honninggulv, faldlem ·
+X: fjern · M: fugt. E ved hjertet: imps, dvale, hemmelig velgørenhed, flyt hjertet. E ved et monster: ros det.
+Uden værktøj: klik et monster op og sæt det ned et andet sted.
+
+## Opbygning
+
+- `src/sim/` – ren spillogik, ingen Phaser. Ur, faser, afgrøder, mistanke, gem/indlæs og underverdenen (`underworld.ts`: grid, fugt, jobkø, monstre).
+- `src/data/` – al balancering i JSON (afgrøder, startværdier, mistanke-tal).
+- `src/world/` – kortet over gården og torvet (ét tegn pr. felt).
+- `src/scenes/` – Phaser-scener: Boot (indlæsning), Surface (overfladen), Underworld (kælderen) og UI (HUD, dialog, driver tiden).
+- `tools/make_art.py` – genererer den midlertidige 32×32-pixelart i `public/assets/`.
+- `scripts/simulate.ts` – headless simulation til balancering.
+- `tests/` – Vitest-tests af sim-kernen.
+
+## Styring
+
 **Overalt:** WASD/piletaster: gå · E/mellemrum: handling · Tab: hvorfor mistanke? · P: pause · 1/2/3: tidshastighed · F9: nyt spil
 
 **På overfladen:** Q: skift frø (kartoffel/græskar) · F ved Henrik: giv et græskar · F ved Astrid: køb et falsk rygte · F ved Lille Ida: giv slik, så hun går hjem.
@@ -71,4 +94,16 @@ H viser en hjælpeskærm med alle taster. N slår lyden fra/til.
   konturer om figurerne. Monstre og helte går også skråt. Touch-styring (joystick og knapper) på telefon/tablet –
   kan testes på computeren med `?touch` i adressen. Økonomi: ugentlig skat, lavere priser og højere løn.
   Vejr (regn vander markerne) og høstfest hver 14. dag.
+- **17/12: Mere dybde ✔**
+  - *Landsbyen:* venskab i hjerter (0–10) med fordele ved 3, 6 og 10 for hver person, gaver med personlig smag,
+    opslagstavle med bestillinger, Henrik fortæller, hvordan byen har det.
+  - *Mistanken ned:* donation, dvale, hemmelig velgørenhed (monstrene reparerer broen om natten), falske spor ved
+    den gamle mølle, bestikkelse af Kaptajn Vagn (6 hjerter), yndlingsgaver til Henrik og Vagn.
+  - *Gården:* årstider (forår, sommer, efterår, vinter med sne), kløver, ild-peber, blodroer og månerødder,
+    36 marker, vandingsanlæg, hønsehus, bistade, fiskeri – og en gammel nøgle i dammen.
+  - *Salg:* menu med vare og mængde – sælg alle, halvdelen, én eller behold en reserve.
+  - *Kælderen:* 48×32 felter, Slægtens Løndom (forseglet hvælving med skattekiste og en gargoyle), helvedeshund
+    (spiser æg, jager tyve), imp-våben (fra Torben eller kolben), fangecelle med løsepenge, honninggulv og faldlem,
+    flyt hjertet.
+  - *Musik:* genereret dag-, nat-, kælder- og angrebsmusik.
 

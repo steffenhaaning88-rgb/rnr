@@ -42,13 +42,14 @@ for (let d = 0; d < days; d++) {
   game.advance(4 * 60); // torvet kl. 10
   game.sellAllTo('stall');
   game.talk('freja');
+  game.sellAllTo('freja');
   game.advance(2 * 60); // kroen åbner kl. 11
   game.talk('astrid');
   if (s.raid.pending?.known) {
     for (const c of [idx(3, 3), idx(4, 2)]) game.placeTrap(c, 'spore');
   }
   s.plots.forEach((p, i) => {
-    if (!p.cropId) game.plant(i, 'potato');
+    if (!p.cropId) game.plant(i, game.plantable()[0]);
     if (strategy === 'flittig' || s.clock.day % 2 === 0) game.water(i);
   });
 

@@ -103,3 +103,79 @@ export function toggleMute(): boolean {
 export function isMuted(): boolean {
   return muted;
 }
+
+// ================= Musik =================
+// Lille generativ musik: et roligt tema om dagen, et mørkere om natten, en drone i kælderen
+// og en hurtig, urolig rytme under angreb. Alt laves med oscillatorer – ingen lydfiler.
+
+export type MusicMode = 'day' | 'night' | 'cellar' | 'raid' | 'off';
+
+let mode: MusicMode = 'off';
+let timer: number | null = null;
+let step = 0;
+let musicGain: GainNode | null = null;
+
+const SCALES: Record<Exclude<MusicMode, 'off'>, number[]> = {
+  day: [261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 587.3], // C-dur pentatonisk + lidt
+  night: [220.0, 246.9, 261.6, 329.6, 349.2, 440.0], // a-mol
+  cellar: [110.0, 130.8, 146.8, 164.8, 196.0],
+  raid: [220.0, 233.1, 261.6, 277.2, 329.6, 349.2],
+};
+const TEMPO: Record<Exclude<MusicMode, 'off'>, number> = { day: 420, night: 650, cellar: 900, raid: 180 };
+
+function note(freq: number, dur: number, type: OscillatorType, vol: number): void {
+  const a = ac();
+  if (!a || !musicGain) return;
+  const t = a.currentTime;
+  const o = a.createOscillator();
+  const g = a.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(musicGain);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+function tick(): void {
+  if (mode === 'off' || muted) return;
+  const scale = SCALES[mode];
+  const pick = (k: number) => scale[((k % scale.length) + scale.length) % scale.length];
+  step++;
+  // En simpel, gentagende melodi med lidt tilfældighed.
+  const phrase = [0, 2, 4, 3, 2, 4, 5, 3];
+  const m = phrase[step % phrase.length] + (Math.random() < 0.2 ? 1 : 0);
+  if (mode === 'day') {
+    if (Math.random() < 0.85) note(pick(m), 0.5, 'triangle', 0.025);
+    if (step % 4 === 0) note(pick(0) / 2, 1.4, 'sine', 0.03);
+  } else if (mode === 'night') {
+    if (Math.random() < 0.55) note(pick(m) , 1.1, 'sine', 0.02);
+    if (step % 4 === 0) note(pick(0) / 2, 2.4, 'sine', 0.025);
+  } else if (mode === 'cellar') {
+    if (step % 2 === 0) note(pick(0) / 2, 2.0, 'sine', 0.03);
+    if (Math.random() < 0.3) note(pick(m) * 2, 0.25, 'sine', 0.012); // dryp
+  } else if (mode === 'raid') {
+    note(pick(m), 0.16, 'square', 0.018);
+    if (step % 2 === 0) note(pick(0) / 2, 0.3, 'sawtooth', 0.02);
+    if (step % 4 === 0) noise(0.08, 0.05, 300);
+  }
+}
+
+/** Skift musik (gør intet, hvis det allerede spiller). */
+export function setMusic(next: MusicMode): void {
+  if (next === mode) return;
+  mode = next;
+  if (timer !== null) window.clearInterval(timer);
+  timer = null;
+  if (next === 'off') return;
+  const a = ac();
+  if (!a) return;
+  if (!musicGain) {
+    musicGain = a.createGain();
+    musicGain.gain.value = 0.9;
+    musicGain.connect(a.destination);
+  }
+  timer = window.setInterval(tick, TEMPO[next]);
+}

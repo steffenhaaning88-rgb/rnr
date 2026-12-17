@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { isMuted, sfx, toggleMute } from '../audio';
+import { isMuted, setMusic, sfx, toggleMute } from '../audio';
 import { formatTime, Phase } from '../sim/clock';
 import { CROPS } from '../sim/items';
 import { season, seasonName } from '../sim/farm';
@@ -475,6 +475,7 @@ export class UIScene extends Phaser.Scene {
     }
     const st = g.state;
     const under = s.location === 'underworld';
+    setMusic(st.gameOver ? 'off' : st.raid.active ? 'raid' : under ? 'cellar' : g.phase === 'day' ? 'day' : 'night');
 
     const raining = !under && st.weather === 'rain';
     this.dark.setFillStyle(under ? 0x05040a : 0x10142e, under ? 0.62 : Math.min(0.6, darknessAt(st.clock.minute) + (raining ? 0.12 : 0)));
